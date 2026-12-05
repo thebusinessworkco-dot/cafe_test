@@ -245,7 +245,7 @@ export function OrdersDrawer({
                   )}
                   <div className="receipt-divider my-1.5" />
                   <div className="flex items-center justify-between text-sm font-semibold text-espresso">
-                    <span>Running total</span>
+                    <span>Total Bill</span>
                     <AnimatedPrice
                       value={billPreview.grandTotal}
                       currencySymbol={currencySymbol}
@@ -259,22 +259,23 @@ export function OrdersDrawer({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex min-h-11 flex-1 items-center justify-center rounded-full border border-espresso/20 bg-paper px-4 text-xs font-semibold text-espresso hover:bg-paper-deep"
+                  className="flex min-h-12 flex-1 items-center justify-center rounded-full border border-espresso/20 bg-paper px-4 text-xs font-semibold text-espresso hover:bg-paper-deep"
                 >
-                  Keep Ordering
+                  + Order More
                 </button>
                 {orders.length > 0 && (
                   <button
                     type="button"
                     disabled={requesting || tableStatus === "bill_pending"}
                     onClick={handleBill}
-                    className="flex min-h-11 flex-1 items-center justify-center rounded-full bg-espresso px-4 text-xs font-semibold text-card disabled:opacity-65"
+                    className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-espresso px-4 text-xs font-semibold text-card disabled:opacity-65"
                   >
+                    <Receipt className="h-3.5 w-3.5" strokeWidth={1.8} />
                     {tableStatus === "bill_pending"
-                      ? "Bill Requested"
+                      ? "Bill Requested ✓"
                       : requesting
-                        ? "Notifying..."
-                        : "Request Bill"}
+                        ? "Sending..."
+                        : "Pay / Get Bill"}
                   </button>
                 )}
               </div>

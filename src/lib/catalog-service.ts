@@ -6,7 +6,10 @@ import {
   resolveDishImageUrl,
 } from "@/lib/seed-catalog";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getCafeSettingsServer } from "@/lib/table-service";
+import {
+  getCafeSettingsServer,
+  invalidateCafeSettingsCache,
+} from "@/lib/table-service";
 import type {
   AddonVisualType,
   CafeSettings,
@@ -44,6 +47,7 @@ function getCatalogCacheMap(): Map<string, CatalogCacheEntry> {
 
 export function invalidateCatalogCache() {
   globalForCatalogCache.__hpCatalogCache?.clear();
+  invalidateCafeSettingsCache();
 }
 
 function normalizeMenuItem(

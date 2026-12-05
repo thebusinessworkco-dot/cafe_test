@@ -70,19 +70,25 @@ export default async function TablePage({
     }
   }
 
-  const catalog = await getPublicCatalog();
-
-  const [initialCart, initialOrdersView] = sessionId
-    ? await Promise.all([getTableCart(sessionId), getTableOrders(sessionId)])
-    : [
-        { sessionId: "", items: [], cartSubtotal: 0, totalQuantity: 0 },
-        {
+  const [catalog, initialCart, initialOrdersView] = await Promise.all([
+    getPublicCatalog(),
+    sessionId
+      ? getTableCart(sessionId)
+      : Promise.resolve({
+          sessionId: "",
+          items: [],
+          cartSubtotal: 0,
+          totalQuantity: 0,
+        }),
+    sessionId
+      ? getTableOrders(sessionId)
+      : Promise.resolve({
           sessionId: "",
           orders: [],
           runningSubtotal: 0,
           billPreview: calculateBillSummary({ subtotal: 0, settings }),
-        },
-      ];
+        }),
+  ]);
 
   return (
     <TableSessionShell

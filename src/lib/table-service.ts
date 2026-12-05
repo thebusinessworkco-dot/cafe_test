@@ -112,10 +112,25 @@ async function checkPinEndpointRateLimit(
   return { allowed: true, retryAfterSeconds: 0 };
 }
 
+const SETTINGS_CACHE_TTL_MS = 15_000;
+
+const globalForSettingsCache = globalThis as typeof globalThis & {
+  __hpSettingsCache?: { expiresAt: number; data: CafeSettings } | null;
+};
+
+export function invalidateCafeSettingsCache() {
+  globalForSettingsCache.__hpSettingsCache = null;
+}
+
 export async function getCafeSettingsServer(): Promise<CafeSettings> {
   const supabase = getSupabaseAdminClient();
   if (!supabase || !isSupabaseAdminConfigured()) {
     return getDevMemoryState().settings;
+  }
+
+  const cached = globalForSettingsCache.__hpSettingsCache;
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
   }
 
   const { data, error } = await supabase
@@ -127,10 +142,15 @@ export async function getCafeSettingsServer(): Promise<CafeSettings> {
   if (error || !data) {
     return getDevMemoryState().settings;
   }
-  return {
+  const normalized = {
     ...data,
     gst_rate: Number(data.gst_rate),
   } as CafeSettings;
+  globalForSettingsCache.__hpSettingsCache = {
+    expiresAt: Date.now() + SETTINGS_CACHE_TTL_MS,
+    data: normalized,
+  };
+  return normalized;
 }
 
 export async function getTableGateState(

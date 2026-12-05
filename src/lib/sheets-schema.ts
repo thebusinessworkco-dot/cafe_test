@@ -1,0 +1,65 @@
+export const SHEETS_TABS = {
+  CUSTOMERS: "Customers",
+  ORDERS_INVOICES: "Orders / Invoices",
+  TODAYS_SALES: "Today's Sales",
+  DAILY_HISTORY: "Daily History",
+  MONTHLY_SALES: "Monthly Sales",
+  OVERALL_SALES: "Overall Sales",
+  TOP_ITEMS: "Top Items",
+} as const;
+
+export const SHEETS_HEADERS: Record<string, string[]> = {
+  [SHEETS_TABS.CUSTOMERS]: [
+    "mobile",
+    "name",
+    "total_visits",
+    "stamps",
+    "last_visit_date",
+    "free_coffees_redeemed",
+  ],
+  [SHEETS_TABS.ORDERS_INVOICES]: [
+    "invoice_no",
+    "date",
+    "table",
+    "items",
+    "subtotal",
+    "gst",
+    "discount",
+    "total",
+    "customer_mobile",
+  ],
+  [SHEETS_TABS.TODAYS_SALES]: [
+    "date",
+    "total_orders",
+    "total_revenue",
+    "item_wise_counts_json",
+    "updated_at",
+  ],
+  [SHEETS_TABS.DAILY_HISTORY]: [
+    "date",
+    "total_orders",
+    "total_revenue",
+    "item_wise_counts_json",
+    "archived_at",
+  ],
+  [SHEETS_TABS.MONTHLY_SALES]: [
+    "month",
+    "total_orders",
+    "total_revenue",
+    "total_gst",
+    "total_discounts",
+  ],
+  [SHEETS_TABS.OVERALL_SALES]: [
+    "metric_key",
+    "total_orders",
+    "total_revenue",
+    "total_gst",
+    "total_discounts",
+    "last_updated",
+  ],
+  [SHEETS_TABS.TOP_ITEMS]: [
+    "item_name",
+    "total_quantity",
+    "total_revenue",
+  ],
+};

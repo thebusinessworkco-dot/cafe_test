@@ -4,6 +4,8 @@ import { useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { CheckCircle2, ChefHat, Flame, Receipt, Utensils, X } from "lucide-react";
 import { AnimatedPrice } from "@/components/customer/AnimatedPrice";
+import { hapticTap } from "@/lib/haptics";
+import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { EASE_CRAFT, REDUCED_TRANSITION, SPRING_HERO } from "@/lib/motion";
 import type { BillSummary, LiveOrder, OrderStatus } from "@/types/cafe";
 
@@ -69,6 +71,7 @@ export function OrdersDrawer({
   onRequestBill,
 }: OrdersDrawerProps) {
   const prefersReduced = useReducedMotion();
+  useBodyScrollLock(open);
   const [requesting, setRequesting] = useState(false);
 
   const handleBill = async () => {
@@ -82,7 +85,7 @@ export function OrdersDrawer({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex h-dvh items-end justify-center overflow-hidden sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={`Your orders for ${tableCode}`}
@@ -93,7 +96,7 @@ export function OrdersDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: EASE_CRAFT }}
             onClick={onClose}
-            className="fixed inset-0 bg-espresso/45 backdrop-blur-[3px]"
+            className="fixed inset-0 touch-none bg-espresso/50 backdrop-blur-[3px]"
           />
 
           <motion.div
@@ -106,10 +109,10 @@ export function OrdersDrawer({
             <div className="flex items-center justify-between border-b border-espresso/12 pb-3.5">
               <div>
                 <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-terracotta">
-                  Live Ticket · {tableCode}
+                  Table {tableCode} · Live Status
                 </span>
                 <h2 className="font-display text-2xl font-semibold text-espresso">
-                  Your orders
+                  Your Orders
                 </h2>
               </div>
               <button
@@ -122,7 +125,7 @@ export function OrdersDrawer({
               </button>
             </div>
 
-            <div className="my-4 flex-1 space-y-3.5 overflow-y-auto pr-1">
+            <div className="my-4 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pr-1">
               {orders.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-espresso/20 bg-paper-deep/45 p-7 text-center">
                   <Receipt
@@ -130,10 +133,10 @@ export function OrdersDrawer({
                     strokeWidth={1.6}
                   />
                   <p className="font-display text-lg font-medium text-espresso">
-                    No tickets sent yet.
+                    No orders yet.
                   </p>
                   <p className="mt-1 text-xs text-roast">
-                    Once you send an order, live kitchen updates appear right here.
+                    Your live kitchen status will show here once you order.
                   </p>
                 </div>
               ) : (
@@ -149,7 +152,7 @@ export function OrdersDrawer({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-semibold text-espresso">
-                          Ticket #{order.order_number}
+                          Order #{order.order_number}
                         </span>
                         <StatusBadge status={order.status} />
                       </div>
@@ -258,7 +261,10 @@ export function OrdersDrawer({
               <div className="flex gap-2.5">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => {
+                    hapticTap();
+                    onClose();
+                  }}
                   className="flex min-h-12 flex-1 items-center justify-center rounded-full border border-espresso/20 bg-paper px-4 text-xs font-semibold text-espresso hover:bg-paper-deep"
                 >
                   + Order More
@@ -275,7 +281,7 @@ export function OrdersDrawer({
                       ? "Bill Requested ✓"
                       : requesting
                         ? "Sending..."
-                        : "Pay / Get Bill"}
+                        : "Request Bill"}
                   </button>
                 )}
               </div>

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { updateCafeSettings } from "@/lib/catalog-service";
@@ -43,5 +44,6 @@ export async function PATCH(request: Request) {
   }
 
   const updated = await updateCafeSettings(parsed.data);
+  revalidatePath("/", "layout");
   return NextResponse.json({ ok: true, settings: updated });
 }

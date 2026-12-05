@@ -1,12 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, Nfc, Printer, QrCode, RefreshCw, Wifi } from "lucide-react";
+import { Download, Globe, Nfc, Printer, QrCode, RefreshCw, Wifi } from "lucide-react";
 import type { TableQrEntry } from "@/lib/qr-generator";
+
+const LOCAL_URL_STORAGE_KEY = "hp_qr_local_url";
+const MAIN_URL_STORAGE_KEY = "hp_qr_main_url";
+const DEFAULT_MAIN_URL = "https://cafe-test.thebusinesswork-co.workers.dev";
+const DEFAULT_LOCAL_URL = "http://192.168.1.8:3000";
+
+function normalizeOrigin(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
 
 export function QrNfcTab({ cafeName }: { cafeName: string }) {
   const [tables, setTables] = useState<TableQrEntry[]>([]);
-  const [baseUrlInput, setBaseUrlInput] = useState("");
+  const [localUrlInput, setLocalUrlInput] = useState("");
+  const [mainUrlInput, setMainUrlInput] = useState("");
+  const [activeBaseUrl, setActiveBaseUrl] = useState("");
   const [autoDetectedLan, setAutoDetectedLan] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -18,6 +29,7 @@ export function QrNfcTab({ cafeName }: { cafeName: string }) {
     return (await res.json()) as {
       baseUrl?: string;
       autoDetectedLan?: boolean;
+      detectedLanUrl?: string | null;
       tables?: TableQrEntry[];
     };
   }, []);
@@ -27,8 +39,28 @@ export function QrNfcTab({ cafeName }: { cafeName: string }) {
     fetchQrData()
       .then((data) => {
         if (cancelled) return;
+        const storedLocal = window.localStorage.getItem(LOCAL_URL_STORAGE_KEY)?.trim();
+        const storedMain = window.localStorage.getItem(MAIN_URL_STORAGE_KEY)?.trim();
+        const serverBase = data.baseUrl ? normalizeOrigin(data.baseUrl) : "";
+        const serverLooksPublic =
+          serverBase.startsWith("https://") ||
+          (Boolean(serverBase) &&
+            !serverBase.includes("localhost") &&
+            !serverBase.includes("127.0.0.1") &&
+            !/^http:\/\/(192\.168\.|10\.|172\.)/.test(serverBase));
+
+        const resolvedLocal =
+          storedLocal ||
+          data.detectedLanUrl ||
+          (!serverLooksPublic && serverBase ? serverBase : DEFAULT_LOCAL_URL);
+        const resolvedMain =
+          storedMain ||
+          (serverLooksPublic && serverBase ? serverBase : DEFAULT_MAIN_URL);
+
         setTables(data.tables ?? []);
-        if (data.baseUrl) setBaseUrlInput(data.baseUrl);
+        setLocalUrlInput(resolvedLocal);
+        setMainUrlInput(resolvedMain);
+        setActiveBaseUrl(serverBase || resolvedMain);
         setAutoDetectedLan(Boolean(data.autoDetectedLan));
       })
       .finally(() => {
@@ -39,19 +71,37 @@ export function QrNfcTab({ cafeName }: { cafeName: string }) {
     };
   }, [fetchQrData]);
 
-  const handleApplyBaseUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!baseUrlInput.trim()) return;
+  const applyBaseUrl = async (rawUrl: string) => {
+    const normalized = normalizeOrigin(rawUrl);
+    if (!normalized) return;
     setLoading(true);
     try {
-      const data = await fetchQrData(baseUrlInput.trim());
+      const data = await fetchQrData(normalized);
       setTables(data.tables ?? []);
-      if (data.baseUrl) setBaseUrlInput(data.baseUrl);
+      const applied = data.baseUrl ? normalizeOrigin(data.baseUrl) : normalized;
+      setActiveBaseUrl(applied);
       setAutoDetectedLan(Boolean(data.autoDetectedLan));
     } finally {
       setLoading(false);
     }
   };
+
+  const handleLocalChange = (val: string) => {
+    setLocalUrlInput(val);
+    window.localStorage.setItem(LOCAL_URL_STORAGE_KEY, val);
+  };
+
+  const handleMainChange = (val: string) => {
+    setMainUrlInput(val);
+    window.localStorage.setItem(MAIN_URL_STORAGE_KEY, val);
+  };
+
+  const isLocalActive =
+    Boolean(activeBaseUrl) &&
+    normalizeOrigin(localUrlInput) === normalizeOrigin(activeBaseUrl);
+  const isMainActive =
+    Boolean(activeBaseUrl) &&
+    normalizeOrigin(mainUrlInput) === normalizeOrigin(activeBaseUrl);
 
   return (
     <div className="space-y-6">
@@ -75,52 +125,138 @@ export function QrNfcTab({ cafeName }: { cafeName: string }) {
         </button>
       </div>
 
-      {/* Editable QR Base URL (solves localhost phone scan failure) */}
-      <form
-        onSubmit={handleApplyBaseUrl}
-        className="card-paper space-y-2.5 rounded-2xl p-4 print:hidden"
-      >
+      {/* Dual QR & NFC Base URL Slots (Local Wi-Fi + Main URL) */}
+      <div className="card-paper space-y-3 rounded-2xl p-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label
-            htmlFor="qr-base-url"
-            className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-espresso"
-          >
-            <Wifi className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
-            QR &amp; NFC Base URL
-          </label>
-          {autoDetectedLan && (
-            <span className="rounded-full bg-sage/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-sage">
-              Auto-switched from localhost to LAN IP for phones
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-espresso">
+            <QrCode className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
+            QR &amp; NFC Base URL (Quick Switch)
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {autoDetectedLan && (
+              <span className="rounded-full bg-sage/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-sage">
+                Auto-switched from localhost to LAN IP
+              </span>
+            )}
+            {activeBaseUrl && (
+              <span className="rounded-full bg-espresso/8 px-2.5 py-0.5 font-mono text-[10px] font-medium text-roast">
+                Active: {activeBaseUrl}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <input
-            id="qr-base-url"
-            type="url"
-            required
-            value={baseUrlInput}
-            onChange={(e) => setBaseUrlInput(e.target.value)}
-            placeholder="http://192.168.1.8:3000 or https://your-cafe.vercel.app"
-            className="min-h-11 flex-1 rounded-xl border border-espresso/20 bg-paper px-3.5 font-mono text-xs text-espresso focus:border-terracotta focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-terracotta px-4 text-xs font-semibold text-card hover:bg-terracotta-press"
+        <div className="grid gap-3 md:grid-cols-2">
+          {/* Slot 1: Local Wi-Fi URL */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void applyBaseUrl(localUrlInput);
+            }}
+            className={`space-y-2 rounded-xl border p-3 transition-colors ${
+              isLocalActive
+                ? "border-terracotta/55 bg-terracotta/5"
+                : "border-espresso/15 bg-paper"
+            }`}
           >
-            <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-            Update QR Codes
-          </button>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="qr-local-url"
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-espresso"
+              >
+                <Wifi className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
+                1. Local Wi-Fi URL
+              </label>
+              {isLocalActive && (
+                <span className="rounded-full bg-sage/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-sage">
+                  Active
+                </span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <input
+                id="qr-local-url"
+                type="url"
+                required
+                value={localUrlInput}
+                onChange={(e) => handleLocalChange(e.target.value)}
+                placeholder="http://192.168.1.8:3000"
+                className="min-h-10 min-w-0 flex-1 rounded-xl border border-espresso/20 bg-card px-3 font-mono text-xs text-espresso focus:border-terracotta focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  isLocalActive
+                    ? "bg-espresso text-card"
+                    : "bg-terracotta text-card hover:bg-terracotta-press"
+                }`}
+              >
+                <RefreshCw className="h-3 w-3" strokeWidth={1.75} />
+                Use Local
+              </button>
+            </div>
+          </form>
+
+          {/* Slot 2: Main Public URL */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void applyBaseUrl(mainUrlInput);
+            }}
+            className={`space-y-2 rounded-xl border p-3 transition-colors ${
+              isMainActive
+                ? "border-terracotta/55 bg-terracotta/5"
+                : "border-espresso/15 bg-paper"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="qr-main-url"
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-espresso"
+              >
+                <Globe className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
+                2. Main Public URL
+              </label>
+              {isMainActive && (
+                <span className="rounded-full bg-sage/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-sage">
+                  Active
+                </span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <input
+                id="qr-main-url"
+                type="url"
+                required
+                value={mainUrlInput}
+                onChange={(e) => handleMainChange(e.target.value)}
+                placeholder="https://cafe-test.thebusinesswork-co.workers.dev"
+                className="min-h-10 min-w-0 flex-1 rounded-xl border border-espresso/20 bg-card px-3 font-mono text-xs text-espresso focus:border-terracotta focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  isMainActive
+                    ? "bg-espresso text-card"
+                    : "bg-terracotta text-card hover:bg-terracotta-press"
+                }`}
+              >
+                <RefreshCw className="h-3 w-3" strokeWidth={1.75} />
+                Use Main
+              </button>
+            </div>
+          </form>
         </div>
 
         <p className="text-[11px] leading-relaxed text-roast">
-          Phones cannot open <code className="font-mono">localhost</code>. Use
-          your Wi-Fi IP (e.g. <code className="font-mono">http://192.168.x.x:3000</code>{" "}
-          with phone &amp; PC on the same Wi-Fi) or your public Vercel / tunnel
-          HTTPS URL.
+          Dono URLs saved rehte hain: testing ke liye{" "}
+          <strong className="text-espresso">Use Local</strong> dabao, aur live
+          customers ke QR stands print karne ke liye{" "}
+          <strong className="text-espresso">Use Main</strong> dabao.
         </p>
-      </form>
+      </div>
 
       {/* NFC Instructions Card */}
       <div className="rounded-2xl border border-dashed border-espresso/25 bg-paper-deep/55 p-5 print:hidden">

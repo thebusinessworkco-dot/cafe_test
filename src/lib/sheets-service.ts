@@ -6,6 +6,7 @@ import {
   getGoogleSheetsSpreadsheetId,
   isGoogleSheetsConfigured,
 } from "@/lib/env";
+import { isLoyaltyExpired } from "@/lib/loyalty";
 import { roundCurrency } from "@/lib/pricing";
 import { SHEETS_HEADERS, SHEETS_TABS } from "@/lib/sheets-schema";
 import type {
@@ -140,12 +141,16 @@ export async function lookupCustomerByMobile(
     return { found: false, customer: null, eligibleForFreeCoffee: false };
   }
 
+  const rawStamps = Number(match[3] ?? 0);
+  const lastVisitDate = String(match[4] ?? "");
+  const expired = rawStamps > 0 && isLoyaltyExpired(lastVisitDate);
+
   const customer: CustomerProfile = {
     mobile: normalizeMobile(String(match[0] ?? "")),
     name: String(match[1] ?? ""),
     total_visits: Number(match[2] ?? 0),
-    stamps: Number(match[3] ?? 0),
-    last_visit_date: String(match[4] ?? ""),
+    stamps: expired ? 0 : rawStamps,
+    last_visit_date: lastVisitDate,
     free_coffees_redeemed: Number(match[5] ?? 0),
   };
 
@@ -181,7 +186,10 @@ function buildLoyaltyNextState(params: {
   freeCoffeeApplied: boolean;
 }): { customer: CustomerProfile; loyaltyMessage: string | null } {
   const prevVisits = params.existing?.total_visits ?? 0;
-  const prevStamps = params.existing?.stamps ?? 0;
+  const rawPrevStamps = params.existing?.stamps ?? 0;
+  const prevStamps = isLoyaltyExpired(params.existing?.last_visit_date, params.dateKey)
+    ? 0
+    : rawPrevStamps;
   const prevRedeemed = params.existing?.free_coffees_redeemed ?? 0;
 
   let nextStamps: number;

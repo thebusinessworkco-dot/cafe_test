@@ -247,7 +247,7 @@ export function LiveCounterTab({
 
       {/* Live Kitchen Order Queue */}
       <section>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl font-semibold text-espresso">
             Live Kitchen Queue ({activeOrders.length})
           </h2>

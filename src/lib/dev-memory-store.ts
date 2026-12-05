@@ -4,6 +4,7 @@ import {
   SEED_CATEGORIES,
   SEED_ITEM_ADDON_LINKS,
   SEED_MENU_ITEMS,
+  SEED_VERSION,
 } from "@/lib/seed-catalog";
 import { getAllTableCodes } from "@/lib/table-utils";
 import type {
@@ -174,8 +175,18 @@ function createInitialState(): DevMemoryState {
 
 export function getDevMemoryState(): DevMemoryState {
   const g = globalThis as Record<string, unknown>;
+  const versionKey = `${GLOBAL_STORE_KEY}_seed_version`;
   if (!g[GLOBAL_STORE_KEY]) {
     g[GLOBAL_STORE_KEY] = createInitialState();
+    g[versionKey] = SEED_VERSION;
+  } else if (g[versionKey] !== SEED_VERSION) {
+    const existing = g[GLOBAL_STORE_KEY] as DevMemoryState;
+    existing.categories = new Map(SEED_CATEGORIES.map((c) => [c.id, { ...c }]));
+    existing.menuItems = new Map(SEED_MENU_ITEMS.map((m) => [m.id, { ...m }]));
+    existing.addons = new Map(SEED_ADDONS.map((a) => [a.id, { ...a }]));
+    existing.itemAddons = SEED_ITEM_ADDON_LINKS.map((link) => ({ ...link }));
+    existing.cartItems.clear();
+    g[versionKey] = SEED_VERSION;
   }
   return g[GLOBAL_STORE_KEY] as DevMemoryState;
 }

@@ -1,8 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import {
+  getBlisteredCrustTexture,
+  getOakWoodTexture,
+  getTomatoSauceTexture,
+} from "@/components/three/proceduralTextures";
 import type { AddonVisualType } from "@/types/cafe";
 
 interface ProceduralPizza3DProps {
@@ -17,42 +22,47 @@ interface ToppingPlacement {
 }
 
 const CHEESE_SPOTS: ToppingPlacement[] = [
-  { pos: [-0.42, 0.14, -0.25], rotY: 0.4, scale: 1.05 },
-  { pos: [0.35, 0.14, -0.35], rotY: 1.2, scale: 0.95 },
-  { pos: [0.08, 0.14, 0.44], rotY: 2.1, scale: 1.1 },
-  { pos: [-0.36, 0.14, 0.28], rotY: 0.9, scale: 0.9 },
-  { pos: [0.46, 0.14, 0.14], rotY: 2.6, scale: 1.0 },
-  { pos: [-0.04, 0.14, -0.04], rotY: 0.2, scale: 1.15 },
+  { pos: [-0.42, 0.145, -0.25], rotY: 0.4, scale: 1.08 },
+  { pos: [0.36, 0.145, -0.34], rotY: 1.2, scale: 0.96 },
+  { pos: [0.09, 0.145, 0.44], rotY: 2.1, scale: 1.12 },
+  { pos: [-0.36, 0.145, 0.28], rotY: 0.9, scale: 0.92 },
+  { pos: [0.46, 0.145, 0.14], rotY: 2.6, scale: 1.02 },
+  { pos: [-0.04, 0.145, -0.04], rotY: 0.2, scale: 1.18 },
+  { pos: [0.18, 0.145, -0.52], rotY: 1.7, scale: 0.88 },
 ];
 
 const CAPSICUM_SPOTS: ToppingPlacement[] = [
-  { pos: [-0.28, 0.15, -0.42], rotY: 0.5 },
-  { pos: [0.44, 0.15, -0.1], rotY: 1.8 },
-  { pos: [-0.48, 0.15, 0.08], rotY: 2.7 },
-  { pos: [0.22, 0.15, 0.41], rotY: 0.9 },
-  { pos: [-0.14, 0.15, 0.22], rotY: 2.1 },
+  { pos: [-0.28, 0.155, -0.42], rotY: 0.5 },
+  { pos: [0.44, 0.155, -0.1], rotY: 1.8 },
+  { pos: [-0.48, 0.155, 0.08], rotY: 2.7 },
+  { pos: [0.22, 0.155, 0.41], rotY: 0.9 },
+  { pos: [-0.14, 0.155, 0.22], rotY: 2.1 },
+  { pos: [0.05, 0.155, -0.26], rotY: 1.1 },
 ];
 
 const OLIVE_SPOTS: ToppingPlacement[] = [
-  { pos: [0.16, 0.145, -0.44], rotY: 0.3 },
-  { pos: [-0.45, 0.145, -0.14], rotY: 1.4 },
-  { pos: [0.42, 0.145, 0.3], rotY: 2.2 },
-  { pos: [-0.18, 0.145, 0.48], rotY: 0.8 },
-  { pos: [0.12, 0.145, 0.08], rotY: 1.9 },
+  { pos: [0.16, 0.15, -0.44], rotY: 0.3 },
+  { pos: [-0.45, 0.15, -0.14], rotY: 1.4 },
+  { pos: [0.42, 0.15, 0.3], rotY: 2.2 },
+  { pos: [-0.18, 0.15, 0.48], rotY: 0.8 },
+  { pos: [0.12, 0.15, 0.08], rotY: 1.9 },
+  { pos: [-0.32, 0.15, -0.35], rotY: 0.7 },
 ];
 
 const JALAPENO_SPOTS: ToppingPlacement[] = [
-  { pos: [-0.16, 0.145, -0.3], rotY: 0.2 },
-  { pos: [0.3, 0.145, -0.26], rotY: 1.1 },
-  { pos: [-0.28, 0.145, 0.38], rotY: 2.3 },
-  { pos: [0.38, 0.145, 0.05], rotY: 1.6 },
+  { pos: [-0.16, 0.15, -0.3], rotY: 0.2 },
+  { pos: [0.3, 0.15, -0.26], rotY: 1.1 },
+  { pos: [-0.28, 0.15, 0.38], rotY: 2.3 },
+  { pos: [0.38, 0.15, 0.05], rotY: 1.6 },
+  { pos: [-0.02, 0.15, 0.5], rotY: 2.8 },
 ];
 
 const MUSHROOM_SPOTS: ToppingPlacement[] = [
-  { pos: [-0.36, 0.155, -0.06], rotY: 0.6 },
-  { pos: [0.24, 0.155, 0.26], rotY: 2.4 },
-  { pos: [0.06, 0.155, -0.36], rotY: 1.5 },
-  { pos: [-0.08, 0.155, 0.18], rotY: 2.9 },
+  { pos: [-0.36, 0.16, -0.06], rotY: 0.6 },
+  { pos: [0.24, 0.16, 0.26], rotY: 2.4 },
+  { pos: [0.06, 0.16, -0.36], rotY: 1.5 },
+  { pos: [-0.08, 0.16, 0.18], rotY: 2.9 },
+  { pos: [0.42, 0.16, -0.22], rotY: 0.4 },
 ];
 
 function AnimatedToppingGroup({
@@ -101,9 +111,11 @@ function AnimatedToppingGroup({
       const stagger = Math.min(0.25, idx * 0.045);
       const localT = THREE.MathUtils.clamp((p - stagger) / (1 - stagger), 0, 1);
 
-      // Arc descent (Principle 7) + Squash & Stretch on crust impact (Principle 1)
       const dropY = (1 - localT) * 1.15;
-      const arcX = Math.sin(localT * Math.PI) * 0.09 * ((idx + indexOffset) % 2 === 0 ? 1 : -1);
+      const arcX =
+        Math.sin(localT * Math.PI) *
+        0.09 *
+        ((idx + indexOffset) % 2 === 0 ? 1 : -1);
       child.position.set(spot.pos[0] + arcX, spot.pos[1] + dropY, spot.pos[2]);
 
       let sx = 1;
@@ -122,11 +134,7 @@ function AnimatedToppingGroup({
   return (
     <group ref={groupRef}>
       {spots.map((spot, idx) => (
-        <group
-          key={idx}
-          position={spot.pos}
-          rotation={[0, spot.rotY, 0]}
-        >
+        <group key={idx} position={spot.pos} rotation={[0, spot.rotY, 0]}>
           {renderMesh(spot, idx)}
         </group>
       ))}
@@ -141,11 +149,14 @@ export function ProceduralPizza3D({
   const rigRef = useRef<THREE.Group>(null);
   const introTiltRef = useRef(reducedMotion ? 0 : -0.18);
 
+  const oakTex = useMemo(() => getOakWoodTexture(), []);
+  const crustTex = useMemo(() => getBlisteredCrustTexture(), []);
+  const sauceTex = useMemo(() => getTomatoSauceTexture(), []);
+
   useFrame((state, delta) => {
     const rig = rigRef.current;
     if (!rig) return;
 
-    // Anticipation wind-up settle + gentle turntable spin
     if (!reducedMotion) {
       introTiltRef.current = THREE.MathUtils.lerp(
         introTiltRef.current,
@@ -160,67 +171,97 @@ export function ProceduralPizza3D({
 
   return (
     <group ref={rigRef}>
-      {/* Oak Wooden Peel Board */}
+      {/* Chamfered Oak Wooden Peel Board */}
       <mesh position={[0, -0.02, 0]} receiveShadow castShadow>
-        <cylinderGeometry args={[1.18, 1.22, 0.08, 40]} />
-        <meshStandardMaterial color="#B98856" roughness={0.78} metalness={0.04} />
+        <cylinderGeometry args={[1.2, 1.25, 0.08, 48]} />
+        <meshStandardMaterial
+          map={oakTex}
+          color="#C79663"
+          roughness={0.68}
+          metalness={0.04}
+        />
       </mesh>
-      {/* Peel Handle */}
+      {/* Peel Handle + Brass Hanging Eye */}
       <mesh position={[0, -0.02, 1.46]} castShadow receiveShadow>
         <boxGeometry args={[0.26, 0.07, 0.66]} />
-        <meshStandardMaterial color="#A87747" roughness={0.82} />
+        <meshStandardMaterial map={oakTex} color="#B88654" roughness={0.72} />
+      </mesh>
+      <mesh position={[0, 0.02, 1.72]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.045, 0.012, 10, 20]} />
+        <meshStandardMaterial color="#B98D46" roughness={0.28} metalness={0.85} />
       </mesh>
 
       {/* Blistered Sourdough Crust Rim */}
-      <mesh position={[0, 0.09, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
-        <torusGeometry args={[0.9, 0.11, 18, 44]} />
-        <meshStandardMaterial color="#DDA663" roughness={0.68} />
+      <mesh
+        position={[0, 0.095, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+        castShadow
+        receiveShadow
+      >
+        <torusGeometry args={[0.9, 0.115, 22, 56]} />
+        <meshStandardMaterial
+          map={crustTex}
+          color="#E5B272"
+          roughness={0.64}
+        />
       </mesh>
 
       {/* Pizza Base Dough */}
       <mesh position={[0, 0.06, 0]} receiveShadow>
-        <cylinderGeometry args={[0.92, 0.94, 0.07, 40]} />
-        <meshStandardMaterial color="#E6B97D" roughness={0.72} />
+        <cylinderGeometry args={[0.92, 0.94, 0.07, 48]} />
+        <meshStandardMaterial map={crustTex} color="#E6B97D" roughness={0.7} />
       </mesh>
 
-      {/* San Marzano Tomato Sauce */}
-      <mesh position={[0, 0.1, 0]} receiveShadow>
-        <cylinderGeometry args={[0.82, 0.82, 0.025, 36]} />
+      {/* San Marzano Crushed Tomato Sauce */}
+      <mesh position={[0, 0.102, 0]} receiveShadow>
+        <cylinderGeometry args={[0.82, 0.82, 0.025, 44]} />
         <meshStandardMaterial
-          color="#BA3E22"
-          roughness={0.32}
-          metalness={0.05}
+          map={sauceTex}
+          color="#C94426"
+          roughness={0.26}
+          metalness={0.06}
         />
       </mesh>
 
       {/* Base Fior di Latte Mozzarella */}
       {[
-        [-0.3, 0.12, -0.18],
-        [0.25, 0.12, -0.22],
-        [0.14, 0.12, 0.28],
-        [-0.24, 0.12, 0.25],
-      ].map(([x, y, z], i) => (
-        <mesh key={`base-mozz-${i}`} position={[x, y, z]} castShadow>
-          <cylinderGeometry args={[0.16, 0.18, 0.03, 18]} />
-          <meshStandardMaterial color="#FAF2DC" roughness={0.35} />
+        [-0.3, 0.122, -0.18, 0.17],
+        [0.25, 0.122, -0.22, 0.15],
+        [0.14, 0.122, 0.28, 0.18],
+        [-0.24, 0.122, 0.25, 0.15],
+        [0.02, 0.122, -0.38, 0.14],
+      ].map(([x, y, z, r], i) => (
+        <mesh
+          key={`base-mozz-${i}`}
+          position={[x, y, z]}
+          scale={[1.15, 0.24, 0.95]}
+          castShadow
+        >
+          <sphereGeometry args={[r, 18, 12]} />
+          <meshStandardMaterial
+            color="#FCF6E3"
+            roughness={0.22}
+            metalness={0.03}
+          />
         </mesh>
       ))}
 
       {/* Fresh Basil Leaves */}
       {[
-        [0.02, 0.135, 0.02, 0.4],
-        [-0.34, 0.135, 0.04, 1.5],
-        [0.32, 0.135, -0.06, 2.3],
+        [0.02, 0.138, 0.02, 0.4],
+        [-0.34, 0.138, 0.04, 1.5],
+        [0.32, 0.138, -0.06, 2.3],
+        [-0.12, 0.138, -0.32, 0.9],
       ].map(([x, y, z, rot], i) => (
         <mesh
           key={`basil-${i}`}
           position={[x, y, z]}
-          rotation={[0.08, rot, 0]}
-          scale={[1.4, 0.25, 0.8]}
+          rotation={[0.08, rot, 0.05]}
+          scale={[1.45, 0.22, 0.82]}
           castShadow
         >
-          <sphereGeometry args={[0.09, 12, 10]} />
-          <meshStandardMaterial color="#3E6143" roughness={0.5} />
+          <sphereGeometry args={[0.095, 14, 10]} />
+          <meshStandardMaterial color="#375C3B" roughness={0.42} />
         </mesh>
       ))}
 
@@ -231,9 +272,9 @@ export function ProceduralPizza3D({
         indexOffset={0}
         reducedMotion={reducedMotion}
         renderMesh={() => (
-          <mesh castShadow>
-            <cylinderGeometry args={[0.14, 0.17, 0.045, 16]} />
-            <meshStandardMaterial color="#FFF4CC" roughness={0.26} />
+          <mesh scale={[1.2, 0.26, 1.0]} castShadow>
+            <sphereGeometry args={[0.145, 16, 12]} />
+            <meshStandardMaterial color="#FFF3C4" roughness={0.18} />
           </mesh>
         )}
       />
@@ -246,10 +287,10 @@ export function ProceduralPizza3D({
         reducedMotion={reducedMotion}
         renderMesh={(_, idx) => (
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <torusGeometry args={[0.1, 0.024, 10, 18, Math.PI * 1.15]} />
+            <torusGeometry args={[0.1, 0.025, 12, 20, Math.PI * 1.15]} />
             <meshStandardMaterial
               color={idx % 2 === 0 ? "#4D7C46" : "#D44828"}
-              roughness={0.4}
+              roughness={0.3}
             />
           </mesh>
         )}
@@ -263,8 +304,8 @@ export function ProceduralPizza3D({
         reducedMotion={reducedMotion}
         renderMesh={() => (
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <torusGeometry args={[0.065, 0.026, 10, 18]} />
-            <meshStandardMaterial color="#271E22" roughness={0.3} />
+            <torusGeometry args={[0.065, 0.027, 12, 20]} />
+            <meshStandardMaterial color="#231920" roughness={0.22} />
           </mesh>
         )}
       />
@@ -277,8 +318,8 @@ export function ProceduralPizza3D({
         reducedMotion={reducedMotion}
         renderMesh={() => (
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <torusGeometry args={[0.065, 0.022, 10, 16]} />
-            <meshStandardMaterial color="#6D8E34" roughness={0.38} />
+            <torusGeometry args={[0.065, 0.023, 12, 18]} />
+            <meshStandardMaterial color="#6D8E34" roughness={0.32} />
           </mesh>
         )}
       />
@@ -291,13 +332,13 @@ export function ProceduralPizza3D({
         reducedMotion={reducedMotion}
         renderMesh={() => (
           <group>
-            <mesh position={[0, 0.02, 0]} scale={[1.1, 0.6, 0.85]} castShadow>
-              <sphereGeometry args={[0.095, 14, 10]} />
-              <meshStandardMaterial color="#7C5E49" roughness={0.7} />
+            <mesh position={[0, 0.025, 0]} scale={[1.15, 0.62, 0.88]} castShadow>
+              <sphereGeometry args={[0.095, 16, 12]} />
+              <meshStandardMaterial color="#7C5E49" roughness={0.62} />
             </mesh>
             <mesh position={[0, -0.01, 0]} castShadow>
-              <cylinderGeometry args={[0.032, 0.04, 0.05, 10]} />
-              <meshStandardMaterial color="#CDB9A5" roughness={0.75} />
+              <cylinderGeometry args={[0.032, 0.042, 0.055, 12]} />
+              <meshStandardMaterial color="#D4C1AE" roughness={0.7} />
             </mesh>
           </group>
         )}

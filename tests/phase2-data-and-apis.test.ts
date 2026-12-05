@@ -26,10 +26,10 @@ describe("Phase 2 — Catalog queries & menu management", () => {
     resetMemoryRateLimits();
   });
 
-  it("loads 5 categories and 12 seeded dishes with proper add-on joins", async () => {
+  it("loads 28 categories and 206 seeded dishes with proper add-on joins", async () => {
     const catalog = await getPublicCatalog();
-    expect(catalog.categories).toHaveLength(5);
-    expect(catalog.items).toHaveLength(12);
+    expect(catalog.categories).toHaveLength(28);
+    expect(catalog.items).toHaveLength(206);
 
     const margherita = catalog.items.find(
       (i) => i.slug === "blistered-margherita-verde"
@@ -40,16 +40,16 @@ describe("Phase 2 — Catalog queries & menu management", () => {
       "espresso_shot"
     );
 
-    const cortado = catalog.items.find((i) => i.slug === "cardamom-cortado");
-    expect(cortado).toBeDefined();
-    expect(cortado!.addons?.map((a) => a.visual_type)).toContain(
+    const coldCoffee = catalog.items.find((i) => i.slug === "classic-cold-coffee");
+    expect(coldCoffee).toBeDefined();
+    expect(coldCoffee!.addons?.map((a) => a.visual_type)).toContain(
       "espresso_shot"
     );
   });
 
   it("supports creating, updating, toggling availability, and deleting items", async () => {
     const catalog = await getPublicCatalog();
-    const coffeeCat = catalog.categories.find((c) => c.slug === "coffee")!;
+    const coffeeCat = catalog.categories.find((c) => c.slug === "mocktail")!;
 
     const created = await createMenuItem({
       category_id: coffeeCat.id,
@@ -129,9 +129,9 @@ describe("Phase 2 — Shared cart, add-on guards & multiple orders per session",
     const catalog = await getPublicCatalog();
     const pizza = catalog.items.find(
       (i) => i.slug === "blistered-margherita-verde"
-    )!; // ₹440
-    const extraCheese = pizza.addons!.find((a) => a.visual_type === "cheese")!; // ₹70
-    const cortado = catalog.items.find((i) => i.slug === "cardamom-cortado")!; // ₹210
+    )!; // ₹209
+    const extraCheese = pizza.addons!.find((a) => a.visual_type === "cheese")!; // ₹49
+    const coldCoffee = catalog.items.find((i) => i.slug === "classic-cold-coffee")!; // ₹189
 
     // Phone A adds 1 pizza with extra cheese
     await addToTableCart({
@@ -157,7 +157,7 @@ describe("Phase 2 — Shared cart, add-on guards & multiple orders per session",
 
     expect(mergedCart.items).toHaveLength(1);
     expect(mergedCart.items[0].quantity).toBe(2);
-    expect(mergedCart.cartSubtotal).toBe(1020); // (440 + 70) * 2
+    expect(mergedCart.cartSubtotal).toBe(516); // (209 + 49) * 2
 
     // If pizza sells out while in cart, checkout must block clearly
     await toggleMenuItemAvailability(pizza.id, false);
@@ -172,7 +172,7 @@ describe("Phase 2 — Shared cart, add-on guards & multiple orders per session",
       sessionId,
       notes: "Serve hot",
     });
-    expect(order1.subtotal).toBe(1020);
+    expect(order1.subtotal).toBe(516);
     expect(order1.status).toBe("received");
 
     // Cart should be cleared after placing order
@@ -183,11 +183,11 @@ describe("Phase 2 — Shared cart, add-on guards & multiple orders per session",
     const secondCart = await addToTableCart({
       tableCode: "T5",
       sessionId,
-      menuItemId: cortado.id,
+      menuItemId: coldCoffee.id,
       quantity: 3,
       deviceId: "phone-b",
     });
-    expect(secondCart.cartSubtotal).toBe(630);
+    expect(secondCart.cartSubtotal).toBe(567);
 
     const updatedCart = await updateCartItemQuantity({
       tableCode: "T5",
@@ -195,10 +195,10 @@ describe("Phase 2 — Shared cart, add-on guards & multiple orders per session",
       cartItemId: secondCart.items[0].id,
       quantity: 2,
     });
-    expect(updatedCart.cartSubtotal).toBe(420);
+    expect(updatedCart.cartSubtotal).toBe(378);
 
     const order2 = await placeTableOrder({ tableCode: "T5", sessionId });
-    expect(order2.subtotal).toBe(420);
+    expect(order2.subtotal).toBe(378);
 
     // Progress Order #1 through kitchen statuses
     await updateOrderStatus(order1.id, "preparing");
@@ -207,9 +207,9 @@ describe("Phase 2 — Shared cart, add-on guards & multiple orders per session",
     const ordersView = await getTableOrders(sessionId);
     expect(ordersView.orders).toHaveLength(2);
     expect(ordersView.orders[0].status).toBe("ready");
-    expect(ordersView.runningSubtotal).toBe(1440);
-    expect(ordersView.billPreview.gstAmount).toBe(72); // 5% of 1440
-    expect(ordersView.billPreview.grandTotal).toBe(1512);
+    expect(ordersView.runningSubtotal).toBe(894);
+    expect(ordersView.billPreview.gstAmount).toBe(44.7); // 5% of 894
+    expect(ordersView.billPreview.grandTotal).toBe(938.7);
 
     // Request bill & close session
     await requestTableBill("T5", sessionId);
@@ -222,7 +222,7 @@ describe("Phase 2 — Shared cart, add-on guards & multiple orders per session",
       addToTableCart({
         tableCode: "T5",
         sessionId,
-        menuItemId: cortado.id,
+        menuItemId: coldCoffee.id,
         quantity: 1,
       })
     ).rejects.toMatchObject({ status: 403 });

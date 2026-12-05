@@ -27,8 +27,8 @@ describe("Phase 7 — End-to-End API Route Handlers", () => {
       categories: unknown[];
       items: unknown[];
     };
-    expect(parsed.categories).toHaveLength(5);
-    expect(parsed.items).toHaveLength(12);
+    expect(parsed.categories).toHaveLength(28);
+    expect(parsed.items).toHaveLength(206);
     expect(text).not.toContain("pin_plain");
     expect(text).not.toContain("pin_hash");
   });

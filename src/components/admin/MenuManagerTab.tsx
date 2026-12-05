@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Edit3, Plus, Trash2, Upload, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Edit3, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import type {
   CafeSettings,
   Category,
@@ -66,8 +66,21 @@ export function MenuManagerTab({
   const [saving, setSaving] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
-  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+  const categoryMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories]
+  );
+
+  const visibleItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((item) => {
+      const cat = (categoryMap.get(item.category_id) ?? "").toLowerCase();
+      return item.name.toLowerCase().includes(q) || cat.includes(q);
+    });
+  }, [categoryMap, items, searchQuery]);
 
   const handleToggleAvailability = async (item: MenuItem) => {
     setTogglingId(item.id);
@@ -198,8 +211,23 @@ export function MenuManagerTab({
         </button>
       </div>
 
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-crumb"
+          strokeWidth={1.8}
+        />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search dish or category to mark Available / Sold Out..."
+          aria-label="Search menu stock"
+          className="min-h-11 w-full rounded-2xl border border-espresso/15 bg-card py-2 pr-10 pl-10 text-sm text-espresso placeholder:text-crumb focus:border-terracotta focus:outline-none"
+        />
+      </div>
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {items.map((item) => (
+        {visibleItems.map((item) => (
           <div
             key={item.id}
             className={`card-paper flex items-center justify-between gap-3 rounded-2xl p-4 ${

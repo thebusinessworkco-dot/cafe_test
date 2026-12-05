@@ -27,6 +27,8 @@ export async function GET(request: Request) {
   const overrideBase = reqUrl.searchParams.get("baseUrl")?.trim();
   const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
 
+  const detectedLanUrl = detectLocalLanOrigin(reqUrl.port || "3000");
+
   let baseUrl = reqUrl.origin || getAppUrl();
   let autoDetectedLan = false;
 
@@ -39,9 +41,8 @@ export async function GET(request: Request) {
   ) {
     baseUrl = configuredAppUrl.replace(/\/+$/, "");
   } else if (isLocalHostname(reqUrl.hostname)) {
-    const lanOrigin = detectLocalLanOrigin(reqUrl.port || "3000");
-    if (lanOrigin) {
-      baseUrl = lanOrigin;
+    if (detectedLanUrl) {
+      baseUrl = detectedLanUrl;
       autoDetectedLan = true;
     }
   }
@@ -55,6 +56,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     baseUrl,
     autoDetectedLan,
+    detectedLanUrl,
     cafeSlug: settings.cafe_slug,
     tables: qrs,
   });

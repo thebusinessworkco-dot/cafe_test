@@ -12,6 +12,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { BillingInvoiceModal } from "@/components/admin/BillingInvoiceModal";
+import { KitchenQueueView } from "@/components/admin/KitchenQueueView";
 import { LiveCounterTab } from "@/components/admin/LiveCounterTab";
 import { MenuManagerTab } from "@/components/admin/MenuManagerTab";
 import { QrNfcTab } from "@/components/admin/QrNfcTab";
@@ -27,7 +28,7 @@ import type {
   MenuItem,
 } from "@/types/cafe";
 
-type AdminTab = "counter" | "menu" | "qr" | "settings";
+type AdminTab = "counter" | "kitchen" | "menu" | "qr" | "settings";
 
 interface AdminDashboardProps {
   adminEmail: string;
@@ -160,7 +161,7 @@ export function AdminDashboard({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setSoundEnabled((v) => !v)}
@@ -188,16 +189,41 @@ export function AdminDashboard({
       {/* Navigation Tabs */}
       <nav
         aria-label="Counter sections"
-        className="mt-4 flex flex-wrap gap-2 border-b border-espresso/10 pb-4 print:hidden"
+        className="mt-4 flex flex-wrap items-center gap-2 border-b border-espresso/10 pb-4 print:hidden"
       >
+        <button
+          type="button"
+          onClick={() => setTab("counter")}
+          className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-xs font-semibold transition-colors ${
+            tab === "counter"
+              ? "bg-espresso text-card"
+              : "border border-espresso/15 bg-card text-espresso hover:bg-paper-deep"
+          }`}
+        >
+          <ChefHat className="h-4 w-4" strokeWidth={1.75} />
+          Live Counter
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab("kitchen")}
+          className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-xs font-semibold transition-colors ${
+            tab === "kitchen"
+              ? "bg-espresso text-card"
+              : "border border-espresso/15 bg-card text-espresso hover:bg-paper-deep"
+          }`}
+        >
+          <ChefHat className="h-4 w-4" strokeWidth={1.75} />
+          Kitchen Queue
+          {activeOrdersBadge > 0 && (
+            <span className="rounded-full bg-terracotta px-1.5 py-0.5 font-mono text-[10px] text-card">
+              {activeOrdersBadge}
+            </span>
+          )}
+        </button>
+
         {(
           [
-            {
-              key: "counter",
-              label: "Live Counter",
-              icon: ChefHat,
-              badge: activeOrdersBadge > 0 ? activeOrdersBadge : undefined,
-            },
             { key: "menu", label: "Menu & Stock", icon: UtensilsCrossed },
             { key: "qr", label: "QR & NFC Stands", icon: QrCode },
             { key: "settings", label: "Settings & GST", icon: Settings },
@@ -218,11 +244,6 @@ export function AdminDashboard({
             >
               <Icon className="h-4 w-4" strokeWidth={1.75} />
               {item.label}
-              {"badge" in item && item.badge !== undefined && (
-                <span className="rounded-full bg-terracotta px-1.5 py-0.5 font-mono text-[10px] text-card">
-                  {item.badge}
-                </span>
-              )}
             </button>
           );
         })}
@@ -237,6 +258,15 @@ export function AdminDashboard({
             orders={orders}
             onRefresh={refreshDashboard}
             onOpenBillingModal={(t) => setBillingTable(t)}
+          />
+        )}
+        {tab === "kitchen" && (
+          <KitchenQueueView
+            cafeName={settings.cafe_name}
+            currencySymbol={settings.currency_symbol}
+            initialTables={tables}
+            initialOrders={orders}
+            embedded
           />
         )}
         {tab === "menu" && (

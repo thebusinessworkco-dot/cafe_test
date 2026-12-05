@@ -33,12 +33,12 @@ describe("Phase 5 — Admin Operations, Settings & QR Generation", () => {
     expect(auth.ok).toBe(true);
 
     const catalog = await getPublicCatalog();
-    const cortado = catalog.items.find((i) => i.slug === "cardamom-cortado")!; // ₹210
+    const coldCoffee = catalog.items.find((i) => i.slug === "classic-cold-coffee")!; // ₹189
 
     await addToTableCart({
       tableCode: "T1",
       sessionId: auth.sessionId!,
-      menuItemId: cortado.id,
+      menuItemId: coldCoffee.id,
       quantity: 2,
     });
     const order = await placeTableOrder({
@@ -52,7 +52,7 @@ describe("Phase 5 — Admin Operations, Settings & QR Generation", () => {
     expect(t1.status).toBe("occupied");
     expect(t1.pin_plain).toBe(pinT1);
     expect(t1.active_orders_count).toBe(1);
-    expect(t1.running_total).toBe(420);
+    expect(t1.running_total).toBe(378);
 
     const liveOrders = await getAllLiveOrdersAdmin();
     expect(liveOrders).toHaveLength(1);

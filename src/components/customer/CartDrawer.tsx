@@ -11,6 +11,8 @@ import {
   SPRING_HERO,
   SPRING_SNAPPY,
 } from "@/lib/motion";
+import { hapticTap } from "@/lib/haptics";
+import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 
 interface CartDrawerProps {
   open: boolean;
@@ -34,6 +36,7 @@ export function CartDrawer({
   onPlaceOrder,
 }: CartDrawerProps) {
   const prefersReduced = useReducedMotion();
+  useBodyScrollLock(open);
   const [orderNotes, setOrderNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -56,7 +59,7 @@ export function CartDrawer({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex h-dvh items-end justify-center overflow-hidden sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={`Table ${tableCode} board`}
@@ -67,7 +70,7 @@ export function CartDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: EASE_CRAFT }}
             onClick={onClose}
-            className="fixed inset-0 bg-espresso/45 backdrop-blur-[3px]"
+            className="fixed inset-0 touch-none bg-espresso/50 backdrop-blur-[3px]"
           />
 
           <motion.div
@@ -80,23 +83,23 @@ export function CartDrawer({
             <div className="flex items-center justify-between border-b border-espresso/12 pb-3.5">
               <div>
                 <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-terracotta">
-                  Shared Table Board · {tableCode}
+                  Table {tableCode} · Your Order
                 </span>
                 <h2 className="font-display text-2xl font-semibold text-espresso">
-                  Ready to fire?
+                  Order Now
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close table board"
+                aria-label="Close order summary"
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-espresso/15 bg-paper text-espresso hover:bg-paper-deep"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="my-4 flex-1 space-y-3 overflow-y-auto pr-1">
+            <div className="my-4 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
               {items.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-espresso/20 bg-paper-deep/45 p-8 text-center">
                   <UtensilsCrossed
@@ -104,10 +107,10 @@ export function CartDrawer({
                     strokeWidth={1.6}
                   />
                   <p className="font-display text-lg font-medium text-espresso">
-                    Your wooden board is still bare.
+                    Your order is empty.
                   </p>
                   <p className="mt-1 text-xs text-roast">
-                    Spin a sourdough pie or pour a cup from the menu.
+                    Tap Customize on any dish to add it here.
                   </p>
                 </div>
               ) : (
@@ -133,7 +136,7 @@ export function CartDrawer({
                         )}
                         {!line.is_available_today && (
                           <p className="mt-1 font-mono text-[11px] font-medium text-bordeaux">
-                            Sold out today — please remove
+                            Out of stock — please remove
                           </p>
                         )}
                       </div>
@@ -150,7 +153,10 @@ export function CartDrawer({
                           type="button"
                           whileTap={prefersReduced ? undefined : { scale: 0.88 }}
                           transition={SPRING_SNAPPY}
-                          onClick={() => onUpdateQty(line.id, line.quantity - 1)}
+                          onClick={() => {
+                            hapticTap();
+                            void onUpdateQty(line.id, line.quantity - 1);
+                          }}
                           aria-label={`Decrease ${line.item_name}`}
                           className="flex h-8 w-8 items-center justify-center rounded-full text-espresso hover:bg-paper-deep"
                         >
@@ -163,7 +169,10 @@ export function CartDrawer({
                           type="button"
                           whileTap={prefersReduced ? undefined : { scale: 0.88 }}
                           transition={SPRING_SNAPPY}
-                          onClick={() => onUpdateQty(line.id, line.quantity + 1)}
+                          onClick={() => {
+                            hapticTap();
+                            void onUpdateQty(line.id, line.quantity + 1);
+                          }}
                           aria-label={`Increase ${line.item_name}`}
                           className="flex h-8 w-8 items-center justify-center rounded-full text-espresso hover:bg-paper-deep"
                         >
@@ -173,7 +182,10 @@ export function CartDrawer({
 
                       <button
                         type="button"
-                        onClick={() => onUpdateQty(line.id, 0)}
+                        onClick={() => {
+                          hapticTap();
+                          void onUpdateQty(line.id, 0);
+                        }}
                         className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-crumb transition-colors hover:text-bordeaux"
                       >
                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -190,9 +202,9 @@ export function CartDrawer({
                 <div>
                   <label
                     htmlFor="table-order-note"
-                    className="block font-hand text-lg leading-none text-roast"
+                    className="block font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-crumb"
                   >
-                    Note for the counter (optional)
+                    Cooking note (optional)
                   </label>
                   <input
                     id="table-order-note"
@@ -200,7 +212,7 @@ export function CartDrawer({
                     maxLength={240}
                     value={orderNotes}
                     onChange={(e) => setOrderNotes(e.target.value)}
-                    placeholder="e.g., bring coffees first, extra plates..."
+                    placeholder="e.g., less spicy, bring coffee first..."
                     className="mt-1.5 w-full rounded-xl border border-dashed border-espresso/25 bg-paper px-3 py-2 text-sm text-espresso placeholder:text-crumb focus:border-terracotta focus:outline-none"
                   />
                 </div>
@@ -212,7 +224,7 @@ export function CartDrawer({
                 )}
 
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-roast">Board subtotal (before GST)</span>
+                  <span className="text-roast">Subtotal (before GST)</span>
                   <AnimatedPrice
                     value={subtotal}
                     currencySymbol={currencySymbol}
@@ -233,7 +245,7 @@ export function CartDrawer({
                   className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-terracotta px-5 text-sm font-semibold text-card hover:bg-terracotta-press disabled:opacity-60"
                 >
                   <Send className="h-4 w-4" strokeWidth={1.75} />
-                  {submitting ? "Sending to kitchen..." : "Place Order"}
+                  {submitting ? "Sending..." : "Confirm Order"}
                 </motion.button>
               </div>
             )}

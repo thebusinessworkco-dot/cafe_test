@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -57,6 +58,7 @@ export async function PATCH(
     if (!toggled) {
       return NextResponse.json({ error: "Item not found." }, { status: 404 });
     }
+    revalidatePath("/", "layout");
     return NextResponse.json({ ok: true, item: toggled });
   }
 
@@ -64,6 +66,7 @@ export async function PATCH(
   if (!updated) {
     return NextResponse.json({ error: "Item not found." }, { status: 404 });
   }
+  revalidatePath("/", "layout");
   return NextResponse.json({ ok: true, item: updated });
 }
 
@@ -79,5 +82,6 @@ export async function DELETE(
   if (!ok) {
     return NextResponse.json({ error: "Item not found." }, { status: 404 });
   }
+  revalidatePath("/", "layout");
   return NextResponse.json({ ok: true });
 }

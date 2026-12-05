@@ -1,88 +1,123 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { useReducedMotion } from "framer-motion";
-import { Flame } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ChefHat, Flame, Sparkles, X } from "lucide-react";
+import { EASE_CRAFT, REDUCED_TRANSITION, SPRING_BOUNCY } from "@/lib/motion";
+import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 
 interface OrderCelebrationStampProps {
   orderNumber: number | null;
   onTrackClick: () => void;
+  onClose?: () => void;
 }
 
 export function OrderCelebrationStamp({
   orderNumber,
   onTrackClick,
+  onClose,
 }: OrderCelebrationStampProps) {
   const prefersReduced = useReducedMotion();
-  const cardRef = useRef<HTMLDivElement>(null);
-  const sealRef = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    if (!orderNumber || !cardRef.current || !sealRef.current) return;
-
-    const ctx = gsap.context(() => {
-      if (prefersReduced) {
-        gsap.fromTo(
-          cardRef.current,
-          { opacity: 0 },
-          { opacity: 1, duration: 0.2, ease: "power2.out" }
-        );
-        return;
-      }
-
-      const tl = gsap.timeline();
-      tl.fromTo(
-        cardRef.current,
-        { y: -16, opacity: 0, scale: 0.96 },
-        { y: 0, opacity: 1, scale: 1, duration: 0.32, ease: "power3.out" }
-      ).fromTo(
-        sealRef.current,
-        { scale: 1.55, rotation: -16, opacity: 0 },
-        {
-          scale: 1,
-          rotation: -4,
-          opacity: 1,
-          duration: 0.42,
-          ease: "back.out(2.1)",
-        },
-        "-=0.14"
-      );
-    }, cardRef);
-
-    return () => ctx.revert();
-  }, [orderNumber, prefersReduced]);
-
-  if (!orderNumber) return null;
+  useBodyScrollLock(Boolean(orderNumber));
 
   return (
-    <div
-      ref={cardRef}
-      role="status"
-      aria-live="polite"
-      className="mx-5 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-sage/35 bg-sage/12 px-4 py-3 text-xs text-espresso"
-    >
-      <div className="flex items-center gap-2.5">
-        <span
-          ref={sealRef}
-          className="inline-flex items-center gap-1 rounded-md border border-terracotta/50 bg-card px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-terracotta shadow-2xs"
+    <AnimatePresence>
+      {orderNumber && (
+        <div
+          className="fixed inset-0 z-50 flex h-dvh items-center justify-center overflow-hidden p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Order #${orderNumber} confirmed`}
         >
-          <Flame className="h-3 w-3" strokeWidth={2} />
-          Fired
-        </span>
-        <span>
-          <strong className="text-sage">Sent to kitchen!</strong> Ticket #
-          {orderNumber} is warming up.
-        </span>
-      </div>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22, ease: EASE_CRAFT }}
+            onClick={onClose}
+            className="fixed inset-0 touch-none bg-espresso/50 backdrop-blur-[3px]"
+          />
 
-      <button
-        type="button"
-        onClick={onTrackClick}
-        className="shrink-0 font-mono text-[11px] font-semibold text-espresso underline"
-      >
-        Track
-      </button>
-    </div>
+          <motion.div
+            initial={
+              prefersReduced
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.88, y: 24 }
+            }
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={
+              prefersReduced
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.92, y: 16 }
+            }
+            transition={prefersReduced ? REDUCED_TRANSITION : SPRING_BOUNCY}
+            className="card-paper relative z-10 w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl"
+          >
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close confirmation"
+                className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-full border border-espresso/15 bg-paper text-espresso hover:bg-paper-deep"
+              >
+                <X className="h-4 w-4" strokeWidth={1.8} />
+              </button>
+            )}
+
+            {/* Animated Kitchen Badge */}
+            <div className="relative mx-auto mb-4 flex h-20 w-20 items-center justify-center">
+              {!prefersReduced && (
+                <motion.span
+                  animate={{ scale: [1, 1.24, 1], opacity: [0.45, 0.12, 0.45] }}
+                  transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+                  className="absolute inset-0 rounded-full bg-sage/25"
+                />
+              )}
+              <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-sage/30 bg-sage/15 text-sage shadow-xs">
+                <ChefHat className="h-8 w-8" strokeWidth={1.75} />
+                <motion.span
+                  animate={prefersReduced ? undefined : { y: [0, -3, 0] }}
+                  transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                  className="absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-terracotta text-card shadow-xs"
+                >
+                  <Flame className="h-3.5 w-3.5" strokeWidth={2} />
+                </motion.span>
+              </div>
+            </div>
+
+            <span className="inline-flex items-center gap-1 rounded-full bg-saffron/20 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-espresso">
+              <Sparkles className="h-3 w-3 text-terracotta" strokeWidth={2} />
+              Order #{orderNumber} Confirmed
+            </span>
+
+            <h2 className="mt-3 font-display text-2xl font-semibold text-espresso">
+              Your order is preparing!
+            </h2>
+            <p className="mt-1.5 text-sm text-roast">
+              Sent straight to the kitchen. Sit back and relax — we&apos;re firing it up fresh.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose?.();
+                  onTrackClick();
+                }}
+                className="min-h-11 flex-1 rounded-full border border-espresso/20 bg-paper px-4 text-xs font-semibold text-espresso transition-colors hover:bg-paper-deep"
+              >
+                Track Live Status
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-11 flex-1 rounded-full bg-terracotta px-4 text-xs font-semibold text-card shadow-xs transition-colors hover:bg-terracotta-press"
+              >
+                Back to Menu
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }

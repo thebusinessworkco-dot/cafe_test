@@ -13,6 +13,11 @@ import {
   X,
 } from "lucide-react";
 import {
+  addTwoMonths,
+  formatDisplayDate,
+  isLoyaltyExpired,
+} from "@/lib/loyalty";
+import {
   calculateBillSummary,
   calculateFreeCoffeeDiscount,
 } from "@/lib/pricing";
@@ -223,6 +228,7 @@ export function BillingInvoiceModal({
         ? [`GST (${inv.bill.gstRate}%): ${inv.currencySymbol}${inv.bill.gstAmount}`]
         : []),
       `*Grand Total: ${inv.currencySymbol}${inv.bill.grandTotal}*`,
+      `Date: ${formatDisplayDate(inv.issuedAt.slice(0, 10))} | Stamps: ${inv.customer.stamps}/5${inv.customer.stamps > 0 ? ` (Valid till ${formatDisplayDate(addTwoMonths(inv.customer.last_visit_date || inv.issuedAt.slice(0, 10)))})` : ""}`,
       ...(inv.loyaltyMessage ? ["", inv.loyaltyMessage] : []),
       "",
       inv.invoiceFooter,
@@ -261,6 +267,11 @@ export function BillingInvoiceModal({
         : []),
       `GRAND TOTAL: ${inv.currencySymbol}${inv.bill.grandTotal}`,
       `Loyalty Stamps: ${inv.customer.stamps}/5 (Total visits: ${inv.customer.total_visits})`,
+      ...(inv.customer.stamps > 0
+        ? [
+            `Stamps Valid Till: ${formatDisplayDate(addTwoMonths(inv.customer.last_visit_date || inv.issuedAt.slice(0, 10)))}`,
+          ]
+        : []),
       ...(inv.loyaltyMessage ? [inv.loyaltyMessage] : []),
       "----------------------------------------",
       inv.invoiceFooter,
@@ -317,7 +328,7 @@ export function BillingInvoiceModal({
                 <span>Invoice: {invoice.invoiceNumber}</span>
                 <span className="text-right">Table: {invoice.tableCode}</span>
                 <span>
-                  Date: {new Date(invoice.issuedAt).toLocaleDateString()}
+                  Date: {formatDisplayDate(invoice.issuedAt.slice(0, 10))}
                 </span>
                 <span className="text-right">
                   {new Date(invoice.issuedAt).toLocaleTimeString([], {
@@ -419,6 +430,20 @@ export function BillingInvoiceModal({
                   </span>
                   <StampProgress stamps={invoice.customer.stamps} />
                 </div>
+                {invoice.customer.stamps > 0 && (
+                  <p className="mt-1.5 font-mono text-[11px] text-roast">
+                    Valid till:{" "}
+                    <strong className="text-espresso">
+                      {formatDisplayDate(
+                        addTwoMonths(
+                          invoice.customer.last_visit_date ||
+                            invoice.issuedAt.slice(0, 10)
+                        )
+                      )}
+                    </strong>{" "}
+                    (2 months from visit)
+                  </p>
+                )}
                 {invoice.loyaltyMessage && (
                   <p className="mt-2 font-hand text-lg font-semibold text-terracotta">
                     {invoice.loyaltyMessage}
@@ -537,6 +562,15 @@ export function BillingInvoiceModal({
                             </span>
                           </div>
                           <StampProgress stamps={lookupResult.customer.stamps} />
+                          {lookupResult.customer.last_visit_date && (
+                            <p className="font-mono text-[11px] text-roast">
+                              {isLoyaltyExpired(lookupResult.customer.last_visit_date)
+                                ? "Previous stamps expired after 2 months · resets to 1/5 today"
+                                : lookupResult.customer.stamps > 0
+                                  ? `Valid till: ${formatDisplayDate(addTwoMonths(lookupResult.customer.last_visit_date))} (expires in 2 months)`
+                                  : `Last visit: ${formatDisplayDate(lookupResult.customer.last_visit_date)}`}
+                            </p>
+                          )}
                         </div>
                       ) : (
                         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-roast">

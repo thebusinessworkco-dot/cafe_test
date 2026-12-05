@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { getPublicCatalog } from "@/lib/catalog-service";
+import { getPublicCatalog, type PublicCatalog } from "@/lib/catalog-service";
 import { getDevMemoryState } from "@/lib/dev-memory-store";
 import { isSupabaseAdminConfigured } from "@/lib/env";
 import {
@@ -108,8 +108,13 @@ function hydrateCartRows(
   });
 }
 
-export async function getTableCart(sessionId: string): Promise<TableCartView> {
-  const catalog = await getPublicCatalog({ includeInactiveCategories: true });
+export async function getTableCart(
+  sessionId: string,
+  preloadedCatalog?: PublicCatalog
+): Promise<TableCartView> {
+  const catalog =
+    preloadedCatalog ??
+    (await getPublicCatalog({ includeInactiveCategories: true }));
   const itemMap = new Map(catalog.items.map((i) => [i.id, i]));
   const addonMap = new Map(catalog.addons.map((a) => [a.id, a]));
 
@@ -148,14 +153,15 @@ export async function addToTableCart(params: {
   specialInstructions?: string;
   deviceId?: string;
 }): Promise<TableCartView> {
-  await assertSessionActive(params.tableCode, params.sessionId);
-
   const qty = Math.floor(params.quantity);
   if (!Number.isInteger(qty) || qty < 1 || qty > 50) {
     throw new OrderServiceError("Quantity must be between 1 and 50.", 400);
   }
 
-  const catalog = await getPublicCatalog({ includeInactiveCategories: true });
+  const [, catalog] = await Promise.all([
+    assertSessionActive(params.tableCode, params.sessionId),
+    getPublicCatalog({ includeInactiveCategories: true }),
+  ]);
   const item = catalog.items.find((i) => i.id === params.menuItemId);
   if (!item) {
     throw new OrderServiceError("Dish not found on the menu.", 404);
@@ -212,7 +218,7 @@ export async function addToTableCart(params: {
         updated_at: now,
       });
     }
-    return getTableCart(params.sessionId);
+    return getTableCart(params.sessionId, catalog);
   }
 
   const { data: existingRows } = await supabase
@@ -246,7 +252,7 @@ export async function addToTableCart(params: {
     });
   }
 
-  return getTableCart(params.sessionId);
+  return getTableCart(params.sessionId, catalog);
 }
 
 export async function updateCartItemQuantity(params: {

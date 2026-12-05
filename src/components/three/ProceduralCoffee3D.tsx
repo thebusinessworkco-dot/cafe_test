@@ -1,8 +1,12 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import {
+  getCremaTexture,
+  getStonewareTexture,
+} from "@/components/three/proceduralTextures";
 import type { AddonVisualType } from "@/types/cafe";
 
 interface ProceduralCoffee3DProps {
@@ -10,8 +14,8 @@ interface ProceduralCoffee3DProps {
   reducedMotion: boolean;
 }
 
-const DARK_ROAST_COLOR = new THREE.Color("#361C10");
-const NORMAL_CREMA_COLOR = new THREE.Color("#7B4C2D");
+const DARK_ROAST_COLOR = new THREE.Color("#4A2614");
+const NORMAL_CREMA_COLOR = new THREE.Color("#A86C42");
 
 export function ProceduralCoffee3D({
   activeAddons,
@@ -30,6 +34,54 @@ export function ProceduralCoffee3D({
   const latteProgress = useRef(activeAddons.has("latte_art") ? 1 : 0);
   const cinnamonProgress = useRef(activeAddons.has("cinnamon") ? 1 : 0);
   const introTiltRef = useRef(reducedMotion ? 0 : -0.15);
+
+  const cremaTex = useMemo(() => getCremaTexture(), []);
+  const stonewareTex = useMemo(() => getStonewareTexture(), []);
+
+  // Artisanal stoneware cup profile (footed base -> curved belly -> flared rim)
+  const cupGeo = useMemo(() => {
+    const pts = [
+      new THREE.Vector2(0.0, 0.02),
+      new THREE.Vector2(0.36, 0.02),
+      new THREE.Vector2(0.38, 0.06),
+      new THREE.Vector2(0.45, 0.22),
+      new THREE.Vector2(0.56, 0.48),
+      new THREE.Vector2(0.61, 0.66),
+      new THREE.Vector2(0.57, 0.68),
+      new THREE.Vector2(0.54, 0.62),
+      new THREE.Vector2(0.46, 0.36),
+      new THREE.Vector2(0.34, 0.1),
+      new THREE.Vector2(0.0, 0.1),
+    ];
+    return new THREE.LatheGeometry(pts, 44);
+  }, []);
+
+  // Saucer profile with central cup well
+  const saucerGeo = useMemo(() => {
+    const pts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.56, 0.0),
+      new THREE.Vector2(0.86, 0.05),
+      new THREE.Vector2(0.95, 0.09),
+      new THREE.Vector2(0.92, 0.11),
+      new THREE.Vector2(0.54, 0.045),
+      new THREE.Vector2(0.44, 0.03),
+      new THREE.Vector2(0.0, 0.03),
+    ];
+    return new THREE.LatheGeometry(pts, 44);
+  }, []);
+
+  // Flowing caramel drizzle ribbon tube
+  const caramelTubeGeo = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.32, 0.01, -0.16),
+      new THREE.Vector3(-0.12, 0.02, 0.22),
+      new THREE.Vector3(0.08, 0.025, -0.2),
+      new THREE.Vector3(0.24, 0.02, 0.18),
+      new THREE.Vector3(0.34, 0.01, -0.06),
+    ]);
+    return new THREE.TubeGeometry(curve, 36, 0.016, 10, false);
+  }, []);
 
   const hasExtraShot = activeAddons.has("espresso_shot");
   const hasCream = activeAddons.has("whipped_cream");
@@ -50,7 +102,6 @@ export function ProceduralCoffee3D({
       rig.position.y = Math.sin(state.clock.elapsedTime * 1.7) * 0.025;
     }
 
-    // Smooth crema richness transition for Extra Espresso Shot
     if (cremaMatRef.current) {
       const targetColor = hasExtraShot ? DARK_ROAST_COLOR : NORMAL_CREMA_COLOR;
       if (reducedMotion) {
@@ -60,7 +111,6 @@ export function ProceduralCoffee3D({
       }
     }
 
-    // Whipped cream drop + squash wobble (Principles 1 & 5)
     if (creamGroupRef.current) {
       const target = hasCream ? 1 : 0;
       creamProgress.current = reducedMotion
@@ -73,12 +123,12 @@ export function ProceduralCoffee3D({
       const p = creamProgress.current;
       creamGroupRef.current.visible = p > 0.02;
       if (creamGroupRef.current.visible) {
-        const yDrop = (1 - p) * 0.9;
+        const yDrop = (1 - p) * 0.85;
         const wobble =
           p > 0.7 && p < 0.99 && !reducedMotion
             ? Math.sin(((p - 0.7) / 0.29) * Math.PI) * 0.2
             : 0;
-        creamGroupRef.current.position.y = 0.64 + yDrop;
+        creamGroupRef.current.position.y = 0.61 + yDrop;
         creamGroupRef.current.scale.set(
           p * (1 + wobble),
           p * (1 - wobble * 0.8),
@@ -87,7 +137,6 @@ export function ProceduralCoffee3D({
       }
     }
 
-    // Caramel drizzle swirl settle
     if (caramelGroupRef.current) {
       const target = hasCaramel ? 1 : 0;
       caramelProgress.current = reducedMotion
@@ -101,13 +150,11 @@ export function ProceduralCoffee3D({
       caramelGroupRef.current.visible = p > 0.02;
       if (caramelGroupRef.current.visible) {
         caramelGroupRef.current.position.y =
-          (hasCream ? 0.92 : 0.61) + (1 - p) * 0.55;
+          (hasCream ? 0.92 : 0.595) + (1 - p) * 0.5;
         caramelGroupRef.current.scale.setScalar(p);
-        caramelGroupRef.current.rotation.y = (1 - p) * 1.4;
       }
     }
 
-    // Latte art foam bloom
     if (latteArtRef.current) {
       const target = hasLatteArt && !hasCream ? 1 : 0;
       latteProgress.current = reducedMotion
@@ -124,7 +171,6 @@ export function ProceduralCoffee3D({
       }
     }
 
-    // Cinnamon dusting
     if (cinnamonRef.current) {
       const target = hasCinnamon ? 1 : 0;
       cinnamonProgress.current = reducedMotion
@@ -138,111 +184,113 @@ export function ProceduralCoffee3D({
       cinnamonRef.current.visible = p > 0.02;
       if (cinnamonRef.current.visible) {
         cinnamonRef.current.position.y =
-          (hasCream ? 0.96 : 0.62) + (1 - p) * 0.45;
+          (hasCream ? 0.94 : 0.605) + (1 - p) * 0.45;
         cinnamonRef.current.scale.setScalar(p);
       }
     }
 
-    // Rising Steam Wisps (Principle 8: Secondary Action)
     if (steamGroupRef.current && !reducedMotion) {
       const t = state.clock.elapsedTime;
       steamGroupRef.current.children.forEach((wisp, idx) => {
-        const phase = (t * 0.55 + idx * 0.33) % 1;
-        wisp.position.y = 0.85 + phase * 0.72;
-        wisp.position.x = Math.sin(t * 1.8 + idx * 2) * 0.08;
+        const phase = (t * 0.5 + idx * 0.33) % 1;
+        wisp.position.y = 0.82 + phase * 0.72;
+        wisp.position.x = Math.sin(t * 1.9 + idx * 2) * 0.08;
         const scaleFade = Math.sin(phase * Math.PI);
-        wisp.scale.setScalar(0.6 + scaleFade * 0.6);
+        wisp.scale.setScalar(0.55 + scaleFade * 0.65);
       });
     }
   });
 
   return (
-    <group ref={rigRef} position={[0, -0.2, 0]}>
-      {/* Stoneware Saucer */}
-      <mesh position={[0, 0.02, 0]} receiveShadow castShadow>
-        <cylinderGeometry args={[0.92, 0.64, 0.09, 36]} />
-        <meshStandardMaterial color="#E5D9C3" roughness={0.45} />
-      </mesh>
-      <mesh position={[0, 0.075, 0]} receiveShadow>
-        <cylinderGeometry args={[0.5, 0.45, 0.02, 32]} />
-        <meshStandardMaterial color="#D6C6AC" roughness={0.5} />
-      </mesh>
-
-      {/* Ceramic Cup Body */}
-      <mesh position={[0, 0.37, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.62, 0.42, 0.62, 36]} />
-        <meshStandardMaterial color="#FAF5EA" roughness={0.28} metalness={0.04} />
+    <group ref={rigRef} position={[0, -0.22, 0]}>
+      {/* Handmade Stoneware Saucer */}
+      <mesh geometry={saucerGeo} receiveShadow castShadow>
+        <meshStandardMaterial
+          map={stonewareTex}
+          color="#EAE0CD"
+          roughness={0.34}
+          metalness={0.04}
+        />
       </mesh>
 
-      {/* Cup Inner Rim Lip */}
-      <mesh position={[0, 0.67, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <torusGeometry args={[0.59, 0.035, 14, 36]} />
-        <meshStandardMaterial color="#FAF5EA" roughness={0.25} />
+      {/* Artisanal Ceramic Cup */}
+      <mesh geometry={cupGeo} position={[0, 0.02, 0]} castShadow receiveShadow>
+        <meshStandardMaterial
+          map={stonewareTex}
+          color="#FAF5EA"
+          roughness={0.2}
+          metalness={0.05}
+        />
       </mesh>
 
-      {/* Ergonomic Ceramic Handle */}
-      <mesh position={[0.64, 0.38, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
-        <torusGeometry args={[0.2, 0.045, 12, 24, Math.PI]} />
-        <meshStandardMaterial color="#FAF5EA" roughness={0.28} />
+      {/* Glazed Ceramic Strap Handle */}
+      <mesh position={[0.57, 0.4, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
+        <torusGeometry args={[0.19, 0.044, 14, 28, Math.PI]} />
+        <meshStandardMaterial
+          map={stonewareTex}
+          color="#FAF5EA"
+          roughness={0.2}
+          metalness={0.05}
+        />
       </mesh>
 
-      {/* Espresso Crema Surface */}
-      <mesh position={[0, 0.59, 0]} receiveShadow>
-        <cylinderGeometry args={[0.55, 0.54, 0.03, 32]} />
+      {/* Rich Espresso Crema Surface */}
+      <mesh position={[0, 0.585, 0]} receiveShadow>
+        <cylinderGeometry args={[0.54, 0.53, 0.028, 40]} />
         <meshStandardMaterial
           ref={cremaMatRef}
-          color="#7B4C2D"
-          roughness={0.18}
+          map={cremaTex}
+          color="#A86C42"
+          roughness={0.14}
           metalness={0.08}
         />
       </mesh>
 
-      {/* Latte Art Rosetta */}
-      <group ref={latteArtRef} position={[0, 0.61, 0]}>
-        <mesh position={[-0.08, 0, 0]} rotation={[0, 0.3, 0]}>
-          <cylinderGeometry args={[0.17, 0.17, 0.008, 18]} />
-          <meshStandardMaterial color="#F7EFE0" roughness={0.35} />
+      {/* Latte Art Foam Rosetta */}
+      <group ref={latteArtRef} position={[0, 0.602, 0]}>
+        <mesh position={[-0.085, 0, -0.02]} rotation={[0, 0.35, 0]}>
+          <cylinderGeometry args={[0.16, 0.16, 0.008, 20]} />
+          <meshStandardMaterial color="#FAF2E4" roughness={0.28} />
         </mesh>
-        <mesh position={[0.08, 0, 0]} rotation={[0, -0.3, 0]}>
-          <cylinderGeometry args={[0.17, 0.17, 0.008, 18]} />
-          <meshStandardMaterial color="#F7EFE0" roughness={0.35} />
+        <mesh position={[0.085, 0, -0.02]} rotation={[0, -0.35, 0]}>
+          <cylinderGeometry args={[0.16, 0.16, 0.008, 20]} />
+          <meshStandardMaterial color="#FAF2E4" roughness={0.28} />
         </mesh>
-        <mesh position={[0, 0, 0.12]} scale={[0.9, 1, 1.3]}>
-          <cylinderGeometry args={[0.14, 0.14, 0.008, 16]} />
-          <meshStandardMaterial color="#F7EFE0" roughness={0.35} />
-        </mesh>
-      </group>
-
-      {/* Whipped Cream Swirl */}
-      <group ref={creamGroupRef} position={[0, 0.64, 0]}>
-        <mesh position={[0, 0.06, 0]} castShadow>
-          <cylinderGeometry args={[0.3, 0.42, 0.14, 24]} />
-          <meshStandardMaterial color="#FFFDF8" roughness={0.42} />
-        </mesh>
-        <mesh position={[0, 0.18, 0]} castShadow>
-          <cylinderGeometry args={[0.16, 0.28, 0.14, 20]} />
-          <meshStandardMaterial color="#FAF5E9" roughness={0.4} />
-        </mesh>
-        <mesh position={[0.02, 0.29, 0]} castShadow>
-          <coneGeometry args={[0.12, 0.16, 16]} />
-          <meshStandardMaterial color="#FFFDF8" roughness={0.38} />
+        <mesh position={[0, 0, 0.13]} scale={[0.85, 1, 1.35]}>
+          <cylinderGeometry args={[0.13, 0.13, 0.008, 18]} />
+          <meshStandardMaterial color="#FAF2E4" roughness={0.28} />
         </mesh>
       </group>
 
-      {/* Caramel Drizzle */}
-      <group ref={caramelGroupRef} position={[0, 0.61, 0]}>
-        <mesh rotation={[Math.PI / 2, 0, 0.2]}>
-          <torusGeometry args={[0.26, 0.016, 8, 28]} />
-          <meshStandardMaterial color="#CC7F1C" roughness={0.18} metalness={0.1} />
+      {/* Whipped Cream Swirl (Soft Piped Rings) */}
+      <group ref={creamGroupRef} position={[0, 0.61, 0]}>
+        <mesh position={[0, 0.05, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <torusGeometry args={[0.25, 0.095, 16, 32]} />
+          <meshStandardMaterial color="#FFFDF7" roughness={0.34} />
         </mesh>
-        <mesh rotation={[Math.PI / 2, 0, 1.1]} position={[0, 0.015, 0]}>
-          <torusGeometry args={[0.14, 0.015, 8, 22]} />
-          <meshStandardMaterial color="#D68C22" roughness={0.18} metalness={0.1} />
+        <mesh position={[0, 0.14, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <torusGeometry args={[0.15, 0.08, 14, 26]} />
+          <meshStandardMaterial color="#FAF3E6" roughness={0.32} />
+        </mesh>
+        <mesh position={[0.01, 0.24, 0]} castShadow>
+          <coneGeometry args={[0.11, 0.16, 18]} />
+          <meshStandardMaterial color="#FFFDF7" roughness={0.3} />
+        </mesh>
+      </group>
+
+      {/* Glossy Burnt Caramel Drizzle */}
+      <group ref={caramelGroupRef} position={[0, 0.595, 0]}>
+        <mesh geometry={caramelTubeGeo} castShadow>
+          <meshStandardMaterial
+            color="#C87518"
+            roughness={0.12}
+            metalness={0.14}
+          />
         </mesh>
       </group>
 
       {/* Ceylon Cinnamon Dust */}
-      <group ref={cinnamonRef} position={[0, 0.62, 0]}>
+      <group ref={cinnamonRef} position={[0, 0.605, 0]}>
         {[
           [-0.14, 0, -0.08],
           [0.12, 0, -0.14],
@@ -250,10 +298,12 @@ export function ProceduralCoffee3D({
           [-0.1, 0, 0.12],
           [0.18, 0, 0.04],
           [0, 0, -0.02],
+          [-0.04, 0, -0.18],
+          [0.14, 0, 0.14],
         ].map(([x, y, z], idx) => (
           <mesh key={`cin-${idx}`} position={[x, y, z]}>
-            <sphereGeometry args={[0.022, 8, 8]} />
-            <meshStandardMaterial color="#8F3F1B" roughness={0.9} />
+            <sphereGeometry args={[0.02, 8, 8]} />
+            <meshStandardMaterial color="#8A3B17" roughness={0.85} />
           </mesh>
         ))}
       </group>
@@ -267,11 +317,11 @@ export function ProceduralCoffee3D({
             [0.0, 1.2, -0.08],
           ].map(([x, y, z], idx) => (
             <mesh key={`steam-${idx}`} position={[x, y, z]}>
-              <sphereGeometry args={[0.08, 12, 12]} />
+              <sphereGeometry args={[0.085, 12, 12]} />
               <meshStandardMaterial
                 color="#FAF6EE"
                 transparent
-                opacity={0.28}
+                opacity={0.22}
                 roughness={1}
                 depthWrite={false}
               />

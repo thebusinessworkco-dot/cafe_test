@@ -1,6 +1,10 @@
 import crypto from "crypto";
 import { getDevMemoryState } from "@/lib/dev-memory-store";
 import { isSupabaseAdminConfigured } from "@/lib/env";
+import {
+  LOCAL_DISH_IMAGE_BY_SLUG,
+  resolveDishImageUrl,
+} from "@/lib/seed-catalog";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCafeSettingsServer } from "@/lib/table-service";
 import type {
@@ -20,19 +24,50 @@ export interface PublicCatalog {
   addons: MenuAddon[];
 }
 
+const CATALOG_CACHE_TTL_MS = 30_000;
+
+interface CatalogCacheEntry {
+  expiresAt: number;
+  data: PublicCatalog;
+}
+
+const globalForCatalogCache = globalThis as typeof globalThis & {
+  __hpCatalogCache?: Map<string, CatalogCacheEntry>;
+};
+
+function getCatalogCacheMap(): Map<string, CatalogCacheEntry> {
+  if (!globalForCatalogCache.__hpCatalogCache) {
+    globalForCatalogCache.__hpCatalogCache = new Map();
+  }
+  return globalForCatalogCache.__hpCatalogCache;
+}
+
+export function invalidateCatalogCache() {
+  globalForCatalogCache.__hpCatalogCache?.clear();
+}
+
 function normalizeMenuItem(
   row: Record<string, unknown>,
   addons: MenuAddon[] = []
 ): MenuItem {
+  const slug = String(row.slug);
+  const categoryId = String(row.category_id);
+  const sortOrder = Number(row.sort_order ?? 0);
+  const rawImage = row.image_url ? String(row.image_url) : "";
+  const resolvedImage =
+    !rawImage || rawImage.startsWith("/images/dishes/")
+      ? (LOCAL_DISH_IMAGE_BY_SLUG[slug] ??
+        (rawImage || resolveDishImageUrl(slug, categoryId, sortOrder)))
+      : rawImage;
   return {
     id: String(row.id),
-    category_id: String(row.category_id),
+    category_id: categoryId,
     name: String(row.name),
-    slug: String(row.slug),
+    slug,
     description: String(row.description ?? ""),
     tasting_note: String(row.tasting_note ?? ""),
     base_price: Number(row.base_price),
-    image_url: row.image_url ? String(row.image_url) : null,
+    image_url: resolvedImage,
     model_url: row.model_url ? String(row.model_url) : null,
     procedural_type: (row.procedural_type as ProceduralDishType) || "none",
     is_chef_pick: Boolean(row.is_chef_pick),
@@ -61,11 +96,11 @@ function normalizeAddon(row: Record<string, unknown>): MenuAddon {
 export async function getPublicCatalog(options?: {
   includeInactiveCategories?: boolean;
 }): Promise<PublicCatalog> {
-  const settings = await getCafeSettingsServer();
   const includeInactive = options?.includeInactiveCategories ?? false;
   const supabase = getSupabaseAdminClient();
 
   if (!supabase || !isSupabaseAdminConfigured()) {
+    const settings = await getCafeSettingsServer();
     const store = getDevMemoryState();
     const categories = Array.from(store.categories.values())
       .filter((c) => includeInactive || c.is_active)
@@ -84,22 +119,37 @@ export async function getPublicCatalog(options?: {
           .map((l) => addonMap.get(l.addon_id))
           .filter((a): a is MenuAddon => Boolean(a))
           .sort((a, b) => a.sort_order - b.sort_order);
-        return { ...item, addons: linkedAddons };
+        return {
+          ...item,
+          image_url:
+            item.image_url ??
+            resolveDishImageUrl(item.slug, item.category_id, item.sort_order),
+          addons: linkedAddons,
+        };
       });
 
     return { settings, categories, items, addons };
   }
 
-  const [catRes, itemRes, addonRes, linkRes] = await Promise.all([
-    supabase.from("categories").select("*").order("sort_order", { ascending: true }),
-    supabase.from("menu_items").select("*").order("sort_order", { ascending: true }),
-    supabase.from("menu_addons").select("*").order("sort_order", { ascending: true }),
-    supabase.from("menu_item_addons").select("menu_item_id, addon_id"),
+  const cacheKey = includeInactive ? "all" : "active";
+  const cacheMap = getCatalogCacheMap();
+  const cached = cacheMap.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const [settings, catRes, itemRes, addonRes, linkRes] = await Promise.all([
+    getCafeSettingsServer(),
+    supabase.from("categories").select("*").order("sort_order", { ascending: true }).range(0, 499),
+    supabase.from("menu_items").select("*").order("sort_order", { ascending: true }).range(0, 4999),
+    supabase.from("menu_addons").select("*").order("sort_order", { ascending: true }).range(0, 499),
+    supabase.from("menu_item_addons").select("menu_item_id, addon_id").range(0, 9999),
   ]);
 
   const categories = ((catRes.data ?? []) as Category[]).filter(
     (c) => includeInactive || c.is_active
   );
+  const allowedCategoryIds = new Set(categories.map((c) => c.id));
   const addons = ((addonRes.data ?? []) as Record<string, unknown>[]).map(
     normalizeAddon
   );
@@ -117,14 +167,23 @@ export async function getPublicCatalog(options?: {
     linksByItem.set(link.menu_item_id, list);
   }
 
-  const items = ((itemRes.data ?? []) as Record<string, unknown>[]).map((row) => {
-    const itemAddons = (linksByItem.get(String(row.id)) ?? []).sort(
-      (a, b) => a.sort_order - b.sort_order
-    );
-    return normalizeMenuItem(row, itemAddons);
-  });
+  const items = ((itemRes.data ?? []) as Record<string, unknown>[])
+    .filter(
+      (row) => includeInactive || allowedCategoryIds.has(String(row.category_id))
+    )
+    .map((row) => {
+      const itemAddons = (linksByItem.get(String(row.id)) ?? []).sort(
+        (a, b) => a.sort_order - b.sort_order
+      );
+      return normalizeMenuItem(row, itemAddons);
+    });
 
-  return { settings, categories, items, addons };
+  const result = { settings, categories, items, addons };
+  cacheMap.set(cacheKey, {
+    expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
+    data: result,
+  });
+  return result;
 }
 
 export async function getMenuItemWithAddons(
@@ -158,6 +217,7 @@ export async function toggleMenuItemAvailability(
     .maybeSingle();
 
   if (error || !data) return null;
+  invalidateCatalogCache();
   return getMenuItemWithAddons(menuItemId);
 }
 
@@ -253,6 +313,7 @@ export async function createMenuItem(
     );
   }
 
+  invalidateCatalogCache();
   const hydrated = await getMenuItemWithAddons(String(data.id));
   return hydrated!;
 }
@@ -318,6 +379,7 @@ export async function updateMenuItem(
     }
   }
 
+  invalidateCatalogCache();
   return getMenuItemWithAddons(menuItemId);
 }
 
@@ -336,6 +398,7 @@ export async function deleteMenuItem(menuItemId: string): Promise<boolean> {
     .from("menu_items")
     .delete()
     .eq("id", menuItemId);
+  invalidateCatalogCache();
   return !error;
 }
 
@@ -365,6 +428,7 @@ export async function updateCafeSettings(
   if (error || !data) {
     throw new Error(error?.message || "Failed to update cafe settings.");
   }
+  invalidateCatalogCache();
   return {
     ...data,
     gst_rate: Number(data.gst_rate),

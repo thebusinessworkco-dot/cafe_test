@@ -11,6 +11,7 @@ import {
   SPRING_BOUNCY,
   SPRING_SNAPPY,
 } from "@/lib/motion";
+import { hapticError, hapticSuccess, hapticTap } from "@/lib/haptics";
 
 interface TablePinGateProps {
   tableCode: string;
@@ -52,8 +53,8 @@ export function TablePinGate({
   );
   const [statusMessage, setStatusMessage] = useState<string>(
     initialLocked
-      ? "Five misses put this table on pause. Wave at the counter for a fresh PIN."
-      : `Table ${tableCode} has a PIN today. Ask the counter—we don't bite.`
+      ? "Too many wrong tries. Ask the counter for a new PIN."
+      : `Enter the 4-digit PIN for Table ${tableCode}.`
   );
   const [padState, setPadState] = useState<
     "idle" | "error" | "locked" | "success"
@@ -83,6 +84,7 @@ export function TablePinGate({
         };
 
         if (res.ok && data.ok) {
+          hapticSuccess();
           setPadState("success");
           setStatusMessage(data.message);
           setTimeout(() => {
@@ -92,6 +94,7 @@ export function TablePinGate({
         }
 
         if (data.locked || res.status === 423) {
+          hapticError();
           setLocked(true);
           setAttemptsRemaining(0);
           setPadState("locked");
@@ -100,6 +103,7 @@ export function TablePinGate({
           return;
         }
 
+        hapticError();
         setAttemptsRemaining(data.attemptsRemaining);
         setStatusMessage(data.message);
         setPadState("error");
@@ -108,6 +112,7 @@ export function TablePinGate({
           setPadState((current) => (current === "error" ? "idle" : current));
         }, 480);
       } catch {
+        hapticError();
         setStatusMessage(
           "Signal dipped for a moment. Check Wi-Fi and try those 4 digits again."
         );
@@ -124,6 +129,7 @@ export function TablePinGate({
   const handleDigit = useCallback(
     (digit: string) => {
       if (locked || isSubmitting) return;
+      hapticTap();
       setPin((prev) => {
         if (prev.length >= 4) return prev;
         const next = prev + digit;
@@ -139,11 +145,13 @@ export function TablePinGate({
 
   const handleBackspace = useCallback(() => {
     if (locked || isSubmitting) return;
+    hapticTap();
     setPin((prev) => prev.slice(0, -1));
   }, [isSubmitting, locked]);
 
   const handleClear = useCallback(() => {
     if (locked || isSubmitting) return;
+    hapticTap();
     setPin("");
   }, [isSubmitting, locked]);
 
@@ -179,26 +187,21 @@ export function TablePinGate({
           <p className="mt-0.5 text-xs text-roast">{tagline}</p>
         </div>
 
-        <motion.div
-          initial={prefersReduced ? false : { rotate: -3, scale: 0.92 }}
-          animate={{ rotate: -2, scale: 1 }}
-          transition={SPRING_BOUNCY}
-          className="rounded-[12px_14px_10px_13px] border border-espresso/20 bg-paper-deep px-3.5 py-2 text-center shadow-xs"
-        >
+        <div className="rounded-2xl border border-espresso/20 bg-paper-deep px-3.5 py-2 text-center shadow-xs">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-roast">
             Table
           </span>
           <span className="font-mono text-lg font-semibold text-terracotta">
             {tableCode}
           </span>
-        </motion.div>
+        </div>
       </header>
 
       {/* Main PIN Card */}
       <motion.section
         variants={pinPadVariants}
         animate={prefersReduced ? "idle" : padState}
-        className="card-paper relative my-6 rounded-[24px_20px_26px_19px] p-6"
+        className="card-paper relative my-6 rounded-3xl p-6"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2 rounded-full border border-espresso/15 bg-paper-deep px-3 py-1">
@@ -208,12 +211,12 @@ export function TablePinGate({
               <KeyRound className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
             )}
             <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-espresso">
-              {locked ? "Table Paused" : "Counter PIN"}
+              {locked ? "Table Locked" : "Table PIN"}
             </span>
           </div>
 
           {!locked && (
-            <span className="font-hand text-lg text-roast">
+            <span className="font-mono text-[11px] font-medium text-roast">
               {attemptsRemaining} of 5 tries left
             </span>
           )}

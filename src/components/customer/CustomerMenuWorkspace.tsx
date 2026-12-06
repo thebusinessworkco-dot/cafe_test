@@ -14,6 +14,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Globe,
   Plus,
   Receipt,
   Search,
@@ -36,6 +37,16 @@ import { OrdersDrawer } from "@/components/customer/OrdersDrawer";
 import { searchMenuItems } from "@/lib/menu-search";
 import { getVariantPriceLabel, splitDishAddons } from "@/lib/dish-variants";
 import { hapticError, hapticSuccess, hapticTap } from "@/lib/haptics";
+import {
+  CUSTOMER_UI_COPY,
+  persistLanguagePreference,
+  type CafeLanguage,
+} from "@/lib/i18n";
+import {
+  localizeCategoryName,
+  localizeDishDescription,
+  localizeDishName,
+} from "@/lib/menu-i18n-hi";
 import type { HydratedCartItem, TableCartView } from "@/lib/order-service";
 import { EASE_CRAFT, SPRING_BOUNCY, SPRING_SNAPPY } from "@/lib/motion";
 import { calculateLineTotal, roundCurrency } from "@/lib/pricing";
@@ -53,6 +64,7 @@ interface CustomerMenuWorkspaceProps {
   tableCode: string;
   sessionId: string;
   initialTableStatus: string;
+  initialLanguage?: CafeLanguage;
   initialSettings: Pick<
     CafeSettings,
     | "cafe_name"
@@ -120,6 +132,7 @@ export function CustomerMenuWorkspace({
   tableCode,
   sessionId,
   initialTableStatus,
+  initialLanguage = "en",
   initialSettings,
   initialCategories,
   initialItems,
@@ -129,6 +142,18 @@ export function CustomerMenuWorkspace({
 }: CustomerMenuWorkspaceProps) {
   const router = useRouter();
   const prefersReduced = useReducedMotion();
+
+  const [language, setLanguage] = useState<CafeLanguage>(initialLanguage);
+  const ui = CUSTOMER_UI_COPY[language];
+
+  const toggleLanguage = useCallback(() => {
+    hapticTap();
+    setLanguage((prev) => {
+      const next: CafeLanguage = prev === "en" ? "hi" : "en";
+      persistLanguagePreference(next);
+      return next;
+    });
+  }, []);
 
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [items, setItems] = useState<MenuItem[]>(initialItems);
@@ -318,6 +343,21 @@ export function CustomerMenuWorkspace({
     [categories]
   );
 
+  const itemSlugById = useMemo(
+    () => new Map(items.map((item) => [item.id, item.slug])),
+    [items]
+  );
+
+  const addonSlugById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of items) {
+      for (const addon of item.addons ?? []) {
+        map.set(addon.id, addon.slug);
+      }
+    }
+    return map;
+  }, [items]);
+
   const isVegDish = useCallback((i: MenuItem) => {
     if (i.dietary_tag !== "veg" && i.dietary_tag !== "vegan") return false;
     if (/\bnon[-\s]?veg\b/i.test(i.name) && !i.name.includes("/")) return false;
@@ -494,7 +534,10 @@ export function CustomerMenuWorkspace({
       },
       false
     );
-    launchFlyingArc(params.sourceRect, params.item.name);
+    launchFlyingArc(
+      params.sourceRect,
+      localizeDishName(params.item.slug, params.item.name, language)
+    );
 
     inFlightCartOpsRef.current += 1;
     pendingCartOpsRef.current = pendingCartOpsRef.current.then(async () => {
@@ -623,7 +666,7 @@ export function CustomerMenuWorkspace({
       };
       if (!res.ok) {
         hapticError();
-        return { ok: false, error: data.error || "Order failed." };
+        return { ok: false, error: data.error || ui.orderFailed };
       }
 
       hapticSuccess();
@@ -637,7 +680,7 @@ export function CustomerMenuWorkspace({
       }
       return { ok: true };
     } catch {
-      return { ok: false, error: "Network hiccup—please try again." };
+      return { ok: false, error: ui.networkHiccup };
     }
   };
 
@@ -657,11 +700,10 @@ export function CustomerMenuWorkspace({
         <div className="card-paper rounded-[26px_22px_28px_20px] p-8">
           <CheckCircle2 className="mx-auto mb-3 h-9 w-9 text-sage" strokeWidth={1.75} />
           <h1 className="font-display text-2xl font-semibold text-espresso">
-            Table {tableCode} is settled.
+            {ui.settledTitle(tableCode)}
           </h1>
           <p className="mt-2 text-sm text-roast">
-            Thank you for spending time at {initialSettings.cafe_name}. Refreshing
-            your table card...
+            {ui.settledBody(initialSettings.cafe_name)}
           </p>
         </div>
       </main>
@@ -682,7 +724,7 @@ export function CustomerMenuWorkspace({
               </span>
               <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-sage">
                 <span className="h-1.5 w-1.5 rounded-full bg-sage" />
-                Live table
+                {ui.liveTable}
               </span>
             </div>
             <h1 className="mt-0.5 font-display text-xl font-semibold tracking-tight text-espresso">
@@ -690,19 +732,31 @@ export function CustomerMenuWorkspace({
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setOrdersOpen(true)}
-            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-espresso/20 bg-card px-3.5 py-1.5 text-xs font-semibold text-espresso shadow-xs transition-colors hover:bg-paper-deep"
-          >
-            <Receipt className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
-            <span>Orders</span>
-            {orders.length > 0 && (
-              <span className="rounded-full bg-espresso px-1.5 py-0.5 font-mono text-[10px] text-card">
-                {orders.length}
-              </span>
-            )}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label="Switch language"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-espresso/20 bg-paper-deep px-3 py-1.5 text-xs font-semibold text-espresso transition-colors hover:bg-card"
+            >
+              <Globe className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
+              <span>{ui.langSwitchLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOrdersOpen(true)}
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-espresso/20 bg-card px-3.5 py-1.5 text-xs font-semibold text-espresso shadow-xs transition-colors hover:bg-paper-deep"
+            >
+              <Receipt className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
+              <span>{ui.orders}</span>
+              {orders.length > 0 && (
+                <span className="rounded-full bg-espresso px-1.5 py-0.5 font-mono text-[10px] text-card">
+                  {orders.length}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Category Strip with Hand-Drawn Underline */}
@@ -710,9 +764,13 @@ export function CustomerMenuWorkspace({
           aria-label="Menu categories"
           className="-mx-5 mt-3 flex gap-5 overflow-x-auto px-5 pb-1 no-scrollbar"
         >
-          {[{ id: "all", slug: "all", name: "All" }, ...visibleCategories].map(
+          {[{ id: "all", slug: "all", name: ui.allCategory }, ...visibleCategories].map(
             (cat) => {
               const active = effectiveCategorySlug === cat.slug;
+              const catLabel =
+                cat.slug === "all"
+                  ? ui.allCategory
+                  : localizeCategoryName(cat.slug, cat.name, language);
               return (
                 <button
                   key={cat.id}
@@ -726,7 +784,7 @@ export function CustomerMenuWorkspace({
                     active ? "text-espresso" : "text-crumb hover:text-roast"
                   }`}
                 >
-                  {cat.name}
+                  {catLabel}
                   {active && (
                     <motion.div
                       layoutId="category-ink-underline"
@@ -759,6 +817,7 @@ export function CustomerMenuWorkspace({
       {/* Celebratory Order Confirmed Popup */}
       <OrderCelebrationStamp
         orderNumber={orderPlacedBanner}
+        language={language}
         onTrackClick={() => setOrdersOpen(true)}
         onClose={() => setOrderPlacedBanner(null)}
       />
@@ -779,8 +838,8 @@ export function CustomerMenuWorkspace({
                 setSearchQuery(e.target.value);
                 setVisibleCount(24);
               }}
-              placeholder="Search rice, pizza, momos, pasta, drinks..."
-              aria-label="Search menu"
+              placeholder={ui.searchPlaceholder}
+              aria-label={ui.searchAriaLabel}
               className="min-h-11 w-full rounded-2xl border border-espresso/15 bg-card py-2 pr-10 pl-10 text-sm text-espresso placeholder:text-crumb shadow-2xs focus:border-terracotta focus:outline-none"
             />
             {searchQuery && (
@@ -790,7 +849,7 @@ export function CustomerMenuWorkspace({
                   setSearchQuery("");
                   setVisibleCount(24);
                 }}
-                aria-label="Clear search"
+                aria-label={ui.clearSearch}
                 className="absolute top-1/2 right-2.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-crumb hover:bg-paper-deep hover:text-espresso"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={2} />
@@ -802,7 +861,7 @@ export function CustomerMenuWorkspace({
             type="button"
             role="switch"
             aria-checked={vegOnly}
-            aria-label="Veg only filter"
+            aria-label={ui.vegOnlyAria}
             onClick={() => {
               hapticTap();
               setVegOnly((prev) => !prev);
@@ -817,7 +876,7 @@ export function CustomerMenuWorkspace({
             <span className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border border-sage bg-card">
               <span className="h-2 w-2 rounded-full bg-sage" />
             </span>
-            <span className="text-xs font-semibold">Veg</span>
+            <span className="text-xs font-semibold">{ui.vegLabel}</span>
             <span
               aria-hidden="true"
               className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
@@ -856,7 +915,7 @@ export function CustomerMenuWorkspace({
             <div className="mb-3 flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron/22 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-espresso">
                 <Stamp className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
-                Top Pick
+                {ui.topPick}
               </span>
               <span className="inline-flex items-center gap-1.5 font-mono text-xs text-crumb">
                 <DietaryStamp
@@ -866,7 +925,7 @@ export function CustomerMenuWorkspace({
                     splitDishAddons(chefPickItem).proteinUpgrades.length > 0
                   }
                 />
-                {chefPickItem.prep_time_mins}m
+                {ui.minutesShort(chefPickItem.prep_time_mins)}
               </span>
             </div>
 
@@ -875,12 +934,21 @@ export function CustomerMenuWorkspace({
 
               <div>
                 <h2 className="font-display text-2xl font-semibold leading-tight text-espresso">
-                  {chefPickItem.name}
+                  {localizeDishName(
+                    chefPickItem.slug,
+                    chefPickItem.name,
+                    language
+                  )}
                 </h2>
                 <DishTasteSummary
-                  description={chefPickItem.description}
+                  description={localizeDishDescription(
+                    chefPickItem.slug,
+                    chefPickItem.description,
+                    language
+                  )}
                   tastingNote={chefPickItem.tasting_note}
                   compact
+                  language={language}
                 />
 
                 <div className="mt-4 flex items-center justify-between gap-2">
@@ -892,12 +960,14 @@ export function CustomerMenuWorkspace({
                     {(!vegOnly || splitDishAddons(chefPickItem).sizeUpgrades.length > 0) &&
                       getVariantPriceLabel(
                         chefPickItem,
-                        initialSettings.currency_symbol
+                        initialSettings.currency_symbol,
+                        language
                       ) && (
                         <span className="mt-0.5 block font-mono text-[10px] font-medium text-roast">
                           {getVariantPriceLabel(
                             chefPickItem,
-                            initialSettings.currency_symbol
+                            initialSettings.currency_symbol,
+                            language
                           )}
                         </span>
                       )}
@@ -919,7 +989,7 @@ export function CustomerMenuWorkspace({
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-espresso px-4 text-xs font-semibold text-card hover:bg-terracotta"
                   >
                     <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
-                    Add
+                    {ui.add}
                   </motion.button>
                 </div>
               </div>
@@ -935,10 +1005,10 @@ export function CustomerMenuWorkspace({
               strokeWidth={1.6}
             />
             <p className="font-display text-lg font-semibold text-espresso">
-              No dishes in this category right now.
+              {ui.noDishesTitle}
             </p>
             <p className="mt-1 text-xs text-roast">
-              Switch back to All to see the full menu.
+              {ui.noDishesBody}
             </p>
           </div>
         ) : (
@@ -949,7 +1019,11 @@ export function CustomerMenuWorkspace({
                 const { sizeUpgrades, proteinUpgrades } = splitDishAddons(item);
                 const variantLabel =
                   !vegOnly || sizeUpgrades.length > 0
-                    ? getVariantPriceLabel(item, initialSettings.currency_symbol)
+                    ? getVariantPriceLabel(
+                        item,
+                        initialSettings.currency_symbol,
+                        language
+                      )
                     : null;
 
                 return (
@@ -981,19 +1055,19 @@ export function CustomerMenuWorkspace({
                         {item.is_chef_pick && available && (
                           <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-saffron px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-espresso shadow-xs">
                             <Stamp className="h-2.5 w-2.5 text-espresso" strokeWidth={2} />
-                            Chef Special
+                            {ui.chefSpecial}
                           </span>
                         )}
                         {!available && (
                           <span className="absolute top-2.5 left-2.5 -rotate-3 rounded-md border border-bordeaux/40 bg-card/95 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-bordeaux shadow-xs">
-                            Not available today
+                            {ui.notAvailableToday}
                           </span>
                         )}
                       </div>
 
                       <div className="mt-3 flex items-start justify-between gap-2">
                         <h3 className="font-display text-lg font-semibold leading-snug text-espresso">
-                          {item.name}
+                          {localizeDishName(item.slug, item.name, language)}
                         </h3>
                         <DietaryStamp
                           tag={item.dietary_tag}
@@ -1004,9 +1078,14 @@ export function CustomerMenuWorkspace({
                       </div>
 
                       <DishTasteSummary
-                        description={item.description}
+                        description={localizeDishDescription(
+                          item.slug,
+                          item.description,
+                          language
+                        )}
                         tastingNote={item.tasting_note}
                         compact
+                        language={language}
                       />
                     </div>
 
@@ -1019,7 +1098,7 @@ export function CustomerMenuWorkspace({
                           </span>
                           <span className="ml-2 inline-flex items-center gap-1 font-mono text-[10px] text-crumb">
                             <Clock className="h-3 w-3" strokeWidth={1.75} />
-                            {item.prep_time_mins}m
+                            {ui.minutesShort(item.prep_time_mins)}
                           </span>
                         </div>
                         {variantLabel && (
@@ -1040,11 +1119,11 @@ export function CustomerMenuWorkspace({
                           className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-espresso/20 bg-paper px-3.5 text-xs font-semibold text-espresso transition-transform hover:border-terracotta hover:bg-terracotta hover:text-card active:scale-95"
                         >
                           <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
-                          Add
+                          {ui.add}
                         </button>
                       ) : (
                         <span className="font-mono text-[10px] uppercase tracking-wider text-crumb">
-                          Out of stock
+                          {ui.outOfStock}
                         </span>
                       )}
                     </div>
@@ -1062,7 +1141,7 @@ export function CustomerMenuWorkspace({
                   }
                   className="min-h-10 rounded-full border border-espresso/20 bg-card px-5 text-xs font-semibold text-espresso hover:bg-paper-deep"
                 >
-                  Show more dishes ({regularItems.length - visibleCount} remaining)
+                  {ui.showMoreDishes(regularItems.length - visibleCount)}
                 </button>
               </div>
             )}
@@ -1104,7 +1183,7 @@ export function CustomerMenuWorkspace({
                     </span>
                     <div>
                       <span className="block text-[11px] font-medium tracking-wide text-card/75">
-                        {cartQty} {cartQty === 1 ? "item" : "items"}
+                        {ui.itemCount(cartQty)}
                       </span>
                       <AnimatedPrice
                         value={cartSubtotal}
@@ -1115,7 +1194,7 @@ export function CustomerMenuWorkspace({
                   </div>
 
                   <span className="inline-flex h-10 items-center gap-1.5 rounded-full bg-terracotta px-4 text-xs font-semibold text-card shadow-xs transition-colors hover:bg-terracotta-press">
-                    Order Now
+                    {ui.orderNow}
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.2} />
                   </span>
                 </motion.button>
@@ -1131,7 +1210,7 @@ export function CustomerMenuWorkspace({
                       <Receipt className="h-4 w-4" strokeWidth={2} />
                     </span>
                     <span className="text-sm font-semibold text-card">
-                      {orders.length} {orders.length === 1 ? "order" : "orders"} active ·{" "}
+                      {ui.ordersActiveCount(orders.length)} ·{" "}
                       <span className="font-mono">
                         {initialSettings.currency_symbol}
                         {billPreview.grandTotal}
@@ -1139,7 +1218,7 @@ export function CustomerMenuWorkspace({
                     </span>
                   </div>
                   <span className="inline-flex h-10 items-center gap-1 rounded-full bg-card px-4 text-xs font-bold text-espresso">
-                    View Order
+                    {ui.viewOrder}
                     <ArrowRight className="h-3.5 w-3.5 text-terracotta" strokeWidth={2.2} />
                   </span>
                 </button>
@@ -1151,7 +1230,7 @@ export function CustomerMenuWorkspace({
                   onClick={() => setOrdersOpen(true)}
                   className="inline-flex min-h-10 shrink-0 flex-col items-center justify-center rounded-full bg-card/12 px-3.5 py-1 text-[11px] font-semibold text-card hover:bg-card/20"
                 >
-                  <span className="text-[10px] text-card/75">Orders</span>
+                  <span className="text-[10px] text-card/75">{ui.orders}</span>
                   <span className="font-mono text-xs font-bold">
                     {initialSettings.currency_symbol}
                     {billPreview.grandTotal}
@@ -1168,6 +1247,7 @@ export function CustomerMenuWorkspace({
         item={selectedDish}
         currencySymbol={initialSettings.currency_symbol}
         vegOnly={vegOnly}
+        language={language}
         onClose={() => setSelectedDish(null)}
         onAddToCart={handleAddToCart}
       />
@@ -1179,6 +1259,8 @@ export function CustomerMenuWorkspace({
         items={cartItems}
         subtotal={cartSubtotal}
         currencySymbol={initialSettings.currency_symbol}
+        language={language}
+        itemSlugById={itemSlugById}
         onClose={() => setCartOpen(false)}
         onUpdateQty={handleUpdateCartQty}
         onPlaceOrder={handlePlaceOrder}
@@ -1192,6 +1274,9 @@ export function CustomerMenuWorkspace({
         orders={orders}
         billPreview={billPreview}
         currencySymbol={initialSettings.currency_symbol}
+        language={language}
+        itemSlugById={itemSlugById}
+        addonSlugById={addonSlugById}
         onClose={() => setOrdersOpen(false)}
         onRequestBill={handleRequestBill}
       />

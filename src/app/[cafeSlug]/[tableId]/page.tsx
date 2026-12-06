@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { TablePinGate } from "@/components/customer/TablePinGate";
 import { TableSessionShell } from "@/components/customer/TableSessionBoot";
 import { getPublicCatalog } from "@/lib/catalog-service";
+import { CAFE_LANGUAGE_COOKIE_NAME, type CafeLanguage } from "@/lib/i18n";
 import { getTableCart, getTableOrders } from "@/lib/order-service";
 import { calculateBillSummary } from "@/lib/pricing";
 import { getTableSessionCookieName } from "@/lib/session-token";
@@ -36,6 +37,9 @@ export default async function TablePage({
   const cookieToken = cookieStore.get(
     getTableSessionCookieName(parsedTable.tableCode)
   )?.value;
+  const rawLang = cookieStore.get(CAFE_LANGUAGE_COOKIE_NAME)?.value;
+  const initialLanguage: CafeLanguage | null =
+    rawLang === "en" || rawLang === "hi" ? rawLang : null;
 
   const gateState = await getTableGateState(parsedTable.tableCode, cookieToken);
   if (!gateState) {
@@ -96,6 +100,7 @@ export default async function TablePage({
       tableStatus={tableStatus}
       sessionId={sessionId ?? ""}
       autoJoinRequired={needsBackgroundCookie}
+      initialLanguage={initialLanguage}
       settings={gateState.settings}
       categories={catalog.categories}
       items={catalog.items}

@@ -1,3 +1,4 @@
+import { CATEGORY_HI_BY_SLUG, DISH_HI_BY_SLUG } from "@/lib/menu-i18n-hi";
 import type { MenuItem } from "@/types/cafe";
 
 function escapeRegex(str: string): string {
@@ -27,6 +28,11 @@ export function searchMenuItems(
     const nameLower = item.name.toLowerCase();
     const descLower = item.description.toLowerCase();
     const catLower = categoryNameById.get(item.category_id) ?? "";
+    const hiEntry = DISH_HI_BY_SLUG[item.slug];
+    const hiName = hiEntry?.name.toLowerCase() ?? "";
+    const hiDesc = hiEntry?.description.toLowerCase() ?? "";
+    const hiCats = Object.values(CATEGORY_HI_BY_SLUG);
+    void hiCats;
 
     let totalScore = 0;
     let allTermsMatched = true;
@@ -61,6 +67,12 @@ export function searchMenuItems(
         termScore = Math.max(termScore, 25);
       } else if (term.length >= 4 && wordPrefixRe.test(descLower)) {
         termScore = Math.max(termScore, 15);
+      }
+
+      if (hiName && hiName.includes(term)) {
+        termScore = Math.max(termScore, 110);
+      } else if (hiDesc && hiDesc.includes(term)) {
+        termScore = Math.max(termScore, 20);
       }
 
       if (termScore === 0) {

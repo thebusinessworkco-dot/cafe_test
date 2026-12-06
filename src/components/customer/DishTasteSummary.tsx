@@ -1,11 +1,14 @@
 "use client";
 
 import { Flame, Snowflake } from "lucide-react";
+import { CUSTOMER_UI_COPY, type CafeLanguage } from "@/lib/i18n";
+import { TASTING_TAG_HI } from "@/lib/menu-i18n-hi";
 
 interface DishTasteSummaryProps {
   description: string;
   tastingNote?: string;
   compact?: boolean;
+  language?: CafeLanguage;
 }
 
 function getTagClass(tag: string): {
@@ -50,7 +53,9 @@ export function DishTasteSummary({
   description,
   tastingNote,
   compact = false,
+  language = "en",
 }: DishTasteSummaryProps) {
+  const ui = CUSTOMER_UI_COPY[language];
   const tags = (tastingNote ?? "")
     .split("·")
     .map((t) => t.trim())
@@ -62,6 +67,10 @@ export function DishTasteSummary({
         <div className="flex flex-wrap items-center gap-1.5">
           {tags.map((tag) => {
             const { classes, temp } = getTagClass(tag);
+            const displayTag =
+              language === "hi"
+                ? (TASTING_TAG_HI[tag.toLowerCase()] ?? tag)
+                : tag;
             return (
               <span
                 key={tag}
@@ -73,7 +82,7 @@ export function DishTasteSummary({
                 {temp === "cold" && (
                   <Snowflake className="h-2.5 w-2.5 text-sky-700" strokeWidth={2.2} />
                 )}
-                {tag}
+                {displayTag}
               </span>
             );
           })}
@@ -86,7 +95,7 @@ export function DishTasteSummary({
             compact ? "line-clamp-2" : "rounded-xl bg-paper-deep/55 px-3 py-2"
           }`}
         >
-          <span className="font-semibold text-espresso/85">In this dish: </span>
+          <span className="font-semibold text-espresso/85">{ui.inThisDish}</span>
           {description}
         </p>
       )}

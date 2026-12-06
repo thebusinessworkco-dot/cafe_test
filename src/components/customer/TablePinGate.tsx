@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { CornerDownLeft, Delete, KeyRound, LockKeyhole } from "lucide-react";
+import { CornerDownLeft, Delete, Globe, KeyRound, LockKeyhole } from "lucide-react";
+import {
+  type CafeLanguage,
+  persistLanguagePreference,
+  TABLE_GATE_COPY,
+} from "@/lib/i18n";
 import {
   EASE_CRAFT,
   pinPadVariants,
@@ -46,6 +51,10 @@ export function TablePinGate({
   const router = useRouter();
   const prefersReduced = useReducedMotion();
 
+  const [step, setStep] = useState<"language" | "pin">("language");
+  const [language, setLanguage] = useState<CafeLanguage>("en");
+  const copy = TABLE_GATE_COPY[language];
+
   const [pin, setPin] = useState("");
   const [locked, setLocked] = useState(initialLocked);
   const [attemptsRemaining, setAttemptsRemaining] = useState(
@@ -53,8 +62,8 @@ export function TablePinGate({
   );
   const [statusMessage, setStatusMessage] = useState<string>(
     initialLocked
-      ? "Too many wrong tries. Ask the counter for a new PIN."
-      : `Enter the 4-digit PIN for Table ${tableCode}.`
+      ? TABLE_GATE_COPY.en.lockedMessage
+      : TABLE_GATE_COPY.en.enterPinMessage(tableCode)
   );
   const [padState, setPadState] = useState<
     "idle" | "error" | "locked" | "success"
@@ -62,6 +71,20 @@ export function TablePinGate({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const submittingRef = useRef(false);
+
+  const handleSelectLanguage = useCallback(
+    (selected: CafeLanguage) => {
+      hapticTap();
+      persistLanguagePreference(selected);
+      setLanguage(selected);
+      const nextCopy = TABLE_GATE_COPY[selected];
+      setStatusMessage(
+        locked ? nextCopy.lockedMessage : nextCopy.enterPinMessage(tableCode)
+      );
+      setStep("pin");
+    },
+    [locked, tableCode]
+  );
 
   const submitPin = useCallback(
     async (candidate: string) => {
@@ -86,7 +109,9 @@ export function TablePinGate({
         if (res.ok && data.ok) {
           hapticSuccess();
           setPadState("success");
-          setStatusMessage(data.message);
+          setStatusMessage(
+            language === "hi" ? copy.pinVerifiedMessage : data.message
+          );
           setTimeout(() => {
             router.refresh();
           }, prefersReduced ? 120 : 340);
@@ -98,14 +123,20 @@ export function TablePinGate({
           setLocked(true);
           setAttemptsRemaining(0);
           setPadState("locked");
-          setStatusMessage(data.message);
+          setStatusMessage(
+            language === "hi" ? copy.lockedMessage : data.message
+          );
           setPin("");
           return;
         }
 
         hapticError();
         setAttemptsRemaining(data.attemptsRemaining);
-        setStatusMessage(data.message);
+        setStatusMessage(
+          language === "hi"
+            ? copy.wrongPinMessage(data.attemptsRemaining)
+            : data.message
+        );
         setPadState("error");
         setPin("");
         setTimeout(() => {
@@ -113,9 +144,7 @@ export function TablePinGate({
         }, 480);
       } catch {
         hapticError();
-        setStatusMessage(
-          "Signal dipped for a moment. Check Wi-Fi and try those 4 digits again."
-        );
+        setStatusMessage(copy.networkErrorMessage);
         setPadState("error");
         setTimeout(() => setPadState("idle"), 450);
       } finally {
@@ -123,7 +152,7 @@ export function TablePinGate({
         setIsSubmitting(false);
       }
     },
-    [locked, prefersReduced, router, tableCode]
+    [copy, language, locked, prefersReduced, router, tableCode]
   );
 
   const handleDigit = useCallback(
@@ -156,6 +185,7 @@ export function TablePinGate({
   }, [isSubmitting, locked]);
 
   useEffect(() => {
+    if (step !== "pin") return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key >= "0" && e.key <= "9") {
         handleDigit(e.key);
@@ -169,7 +199,7 @@ export function TablePinGate({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleBackspace, handleClear, handleDigit, pin, submitPin]);
+  }, [handleBackspace, handleClear, handleDigit, pin, step, submitPin]);
 
   const transition = prefersReduced ? REDUCED_TRANSITION : SPRING_SNAPPY;
 
@@ -179,7 +209,7 @@ export function TablePinGate({
       <header className="flex items-start justify-between">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-crumb">
-            Table Stand
+            {copy.tableStand}
           </p>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-espresso">
             {cafeName}
@@ -189,7 +219,7 @@ export function TablePinGate({
 
         <div className="rounded-2xl border border-espresso/20 bg-paper-deep px-3.5 py-2 text-center shadow-xs">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-roast">
-            Table
+            {copy.tableLabel}
           </span>
           <span className="font-mono text-lg font-semibold text-terracotta">
             {tableCode}
@@ -197,30 +227,109 @@ export function TablePinGate({
         </div>
       </header>
 
-      {/* Main PIN Card */}
-      <motion.section
-        variants={pinPadVariants}
-        animate={prefersReduced ? "idle" : padState}
-        className="card-paper relative my-6 rounded-3xl p-6"
-      >
-        <div className="flex items-center justify-between gap-3">
+      {/* Main Card: Step 1 Language -> Step 2 4-Digit PIN */}
+      {step === "language" ? (
+        <motion.section
+          key="language-step"
+          initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={transition}
+          className="card-paper relative my-6 rounded-3xl p-6"
+        >
           <div className="inline-flex items-center gap-2 rounded-full border border-espresso/15 bg-paper-deep px-3 py-1">
-            {locked ? (
-              <LockKeyhole className="h-3.5 w-3.5 text-bordeaux" strokeWidth={1.75} />
-            ) : (
-              <KeyRound className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
-            )}
+            <Globe className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
             <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-espresso">
-              {locked ? "Table Locked" : "Table PIN"}
+              {copy.chooseLanguageBadge}
             </span>
           </div>
 
-          {!locked && (
-            <span className="font-mono text-[11px] font-medium text-roast">
-              {attemptsRemaining} of 5 tries left
-            </span>
-          )}
-        </div>
+          <h2 className="mt-4 font-display text-xl font-semibold text-espresso">
+            Choose your language / अपनी भाषा चुनें
+          </h2>
+          <p className="mt-1.5 text-sm leading-snug text-roast">
+            Select English or Hindi before entering the 4-digit table PIN.
+          </p>
+
+          <div className="mt-6 grid grid-cols-1 gap-3">
+            <motion.button
+              type="button"
+              whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+              transition={transition}
+              onClick={() => handleSelectLanguage("en")}
+              className="flex items-center justify-between rounded-2xl border-2 border-espresso/18 bg-paper px-5 py-4 text-left shadow-[0_2px_0_rgba(35,25,20,0.12)] transition-colors hover:border-terracotta hover:bg-paper-deep"
+            >
+              <div>
+                <span className="block font-display text-lg font-semibold text-espresso">
+                  {TABLE_GATE_COPY.en.englishLabel}
+                </span>
+                <span className="block text-xs text-roast">
+                  {TABLE_GATE_COPY.en.englishSub}
+                </span>
+              </div>
+              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-terracotta">
+                EN →
+              </span>
+            </motion.button>
+
+            <motion.button
+              type="button"
+              whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+              transition={transition}
+              onClick={() => handleSelectLanguage("hi")}
+              className="flex items-center justify-between rounded-2xl border-2 border-espresso/18 bg-paper px-5 py-4 text-left shadow-[0_2px_0_rgba(35,25,20,0.12)] transition-colors hover:border-terracotta hover:bg-paper-deep"
+            >
+              <div>
+                <span className="block font-display text-lg font-semibold text-espresso">
+                  {TABLE_GATE_COPY.hi.hindiLabel}
+                </span>
+                <span className="block text-xs text-roast">
+                  {TABLE_GATE_COPY.hi.hindiSub}
+                </span>
+              </div>
+              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-terracotta">
+                HI →
+              </span>
+            </motion.button>
+          </div>
+        </motion.section>
+      ) : (
+        <motion.section
+          key="pin-step"
+          variants={pinPadVariants}
+          animate={prefersReduced ? "idle" : padState}
+          className="card-paper relative my-6 rounded-3xl p-6"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-espresso/15 bg-paper-deep px-3 py-1">
+              {locked ? (
+                <LockKeyhole className="h-3.5 w-3.5 text-bordeaux" strokeWidth={1.75} />
+              ) : (
+                <KeyRound className="h-3.5 w-3.5 text-terracotta" strokeWidth={1.75} />
+              )}
+              <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-espresso">
+                {locked ? copy.tableLocked : copy.tablePin}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!locked && (
+                <span className="font-mono text-[11px] font-medium text-roast">
+                  {copy.triesLeft(attemptsRemaining)}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  hapticTap();
+                  setStep("language");
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-espresso/15 bg-paper-deep px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-espresso transition-colors hover:bg-paper"
+              >
+                <Globe className="h-3 w-3 text-terracotta" strokeWidth={1.75} />
+                {copy.changeLanguage}
+              </button>
+            </div>
+          </div>
 
         <AnimatePresence mode="wait">
           <motion.p
@@ -292,18 +401,17 @@ export function TablePinGate({
               strokeWidth={1.75}
             />
             <p className="font-display text-lg font-semibold text-espresso">
-              Ask the counter to unlock {tableCode}
+              {copy.lockedHeading(tableCode)}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-roast">
-              Once they tap &ldquo;New PIN&rdquo; on the register, refresh this
-              page and enter the fresh 4 digits.
+              {copy.lockedBody}
             </p>
             <button
               type="button"
               onClick={() => router.refresh()}
               className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full border border-espresso/20 bg-card px-5 text-xs font-semibold text-espresso transition-transform active:scale-95"
             >
-              Check if unlocked
+              {copy.checkUnlocked}
             </button>
           </motion.div>
         ) : (
@@ -321,7 +429,7 @@ export function TablePinGate({
                     onClick={handleClear}
                     className="flex min-h-14 items-center justify-center rounded-2xl border border-espresso/15 bg-paper-deep/60 text-xs font-semibold uppercase tracking-wider text-roast transition-colors hover:bg-paper-deep disabled:opacity-40"
                   >
-                    Clear
+                    {copy.clear}
                   </motion.button>
                 );
               }
@@ -374,13 +482,14 @@ export function TablePinGate({
             className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-terracotta px-5 text-sm font-semibold text-card"
           >
             <CornerDownLeft className="h-4 w-4" strokeWidth={1.75} />
-            {isSubmitting ? "Checking with counter..." : "Open table menu"}
+            {isSubmitting ? copy.checkingPin : copy.unlockTable}
           </motion.button>
         )}
       </motion.section>
+      )}
 
       <footer className="text-center text-xs text-crumb">
-        Everyone seated at {tableCode} shares one live cart once unlocked.
+        {copy.footerNote(tableCode)}
       </footer>
     </main>
   );

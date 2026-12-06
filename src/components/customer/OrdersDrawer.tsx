@@ -5,6 +5,8 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { CheckCircle2, ChefHat, Flame, Receipt, Utensils, X } from "lucide-react";
 import { AnimatedPrice } from "@/components/customer/AnimatedPrice";
 import { hapticTap } from "@/lib/haptics";
+import { CUSTOMER_UI_COPY, type CafeLanguage } from "@/lib/i18n";
+import { localizeAddonName, localizeDishName } from "@/lib/menu-i18n-hi";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { EASE_CRAFT, REDUCED_TRANSITION, SPRING_HERO } from "@/lib/motion";
 import type { BillSummary, LiveOrder, OrderStatus } from "@/types/cafe";
@@ -16,23 +18,28 @@ interface OrdersDrawerProps {
   orders: LiveOrder[];
   billPreview: BillSummary;
   currencySymbol: string;
+  language?: CafeLanguage;
+  itemSlugById?: Map<string, string>;
+  addonSlugById?: Map<string, string>;
   onClose: () => void;
   onRequestBill: () => Promise<void>;
 }
 
-const STATUS_STEPS: Array<{ key: OrderStatus; label: string }> = [
-  { key: "received", label: "Received" },
-  { key: "preparing", label: "Preparing" },
-  { key: "ready", label: "Ready" },
-  { key: "served", label: "Served" },
-];
+const STATUS_KEYS: OrderStatus[] = ["received", "preparing", "ready", "served"];
 
-function StatusBadge({ status }: { status: OrderStatus }) {
+function StatusBadge({
+  status,
+  language = "en",
+}: {
+  status: OrderStatus;
+  language?: CafeLanguage;
+}) {
+  const ui = CUSTOMER_UI_COPY[language];
   if (status === "served") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-sage/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-sage">
         <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
-        Served
+        {ui.statusLabels.served}
       </span>
     );
   }
@@ -40,7 +47,7 @@ function StatusBadge({ status }: { status: OrderStatus }) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-sage px-2.5 py-1 font-mono text-[11px] font-semibold text-card">
         <Utensils className="h-3 w-3" strokeWidth={2} />
-        Ready!
+        {ui.readyExclamation}
       </span>
     );
   }
@@ -48,14 +55,14 @@ function StatusBadge({ status }: { status: OrderStatus }) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-saffron/20 px-2.5 py-1 font-mono text-[11px] font-semibold text-espresso">
         <Flame className="h-3 w-3 text-terracotta" strokeWidth={2} />
-        Preparing
+        {ui.statusLabels.preparing}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-paper-deep px-2.5 py-1 font-mono text-[11px] font-semibold text-roast">
       <ChefHat className="h-3 w-3 text-terracotta" strokeWidth={2} />
-      Received
+      {ui.statusLabels.received}
     </span>
   );
 }
@@ -67,12 +74,16 @@ export function OrdersDrawer({
   orders,
   billPreview,
   currencySymbol,
+  language = "en",
+  itemSlugById,
+  addonSlugById,
   onClose,
   onRequestBill,
 }: OrdersDrawerProps) {
   const prefersReduced = useReducedMotion();
   useBodyScrollLock(open);
   const [requesting, setRequesting] = useState(false);
+  const ui = CUSTOMER_UI_COPY[language];
 
   const handleBill = async () => {
     if (requesting) return;
@@ -109,10 +120,10 @@ export function OrdersDrawer({
             <div className="flex items-center justify-between border-b border-espresso/12 pb-3.5">
               <div>
                 <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-terracotta">
-                  Table {tableCode} · Live Status
+                  {ui.liveStatusEyebrow(tableCode)}
                 </span>
                 <h2 className="font-display text-2xl font-semibold text-espresso">
-                  Your Orders
+                  {ui.yourOrdersTitle}
                 </h2>
               </div>
               <button
@@ -133,17 +144,15 @@ export function OrdersDrawer({
                     strokeWidth={1.6}
                   />
                   <p className="font-display text-lg font-medium text-espresso">
-                    No orders yet.
+                    {ui.noOrdersTitle}
                   </p>
                   <p className="mt-1 text-xs text-roast">
-                    Your live kitchen status will show here once you order.
+                    {ui.noOrdersBody}
                   </p>
                 </div>
               ) : (
                 orders.map((order) => {
-                  const activeIndex = STATUS_STEPS.findIndex(
-                    (s) => s.key === order.status
-                  );
+                  const activeIndex = STATUS_KEYS.indexOf(order.status);
 
                   return (
                     <div
@@ -152,17 +161,17 @@ export function OrdersDrawer({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-semibold text-espresso">
-                          Order #{order.order_number}
+                          {ui.orderNumberPrefix(order.order_number)}
                         </span>
-                        <StatusBadge status={order.status} />
+                        <StatusBadge status={order.status} language={language} />
                       </div>
 
                       {/* 4-Step Live Progress Bar */}
                       <div className="mt-3 grid grid-cols-4 gap-1.5">
-                        {STATUS_STEPS.map((step, idx) => {
+                        {STATUS_KEYS.map((stepKey, idx) => {
                           const done = idx <= activeIndex;
                           return (
-                            <div key={step.key} className="space-y-1">
+                            <div key={stepKey} className="space-y-1">
                               <div
                                 className={`h-1.5 rounded-full transition-colors ${
                                   done
@@ -180,7 +189,7 @@ export function OrdersDrawer({
                                     : "text-crumb"
                                 }`}
                               >
-                                {step.label}
+                                {ui.statusLabels[stepKey]}
                               </p>
                             </div>
                           );
@@ -190,7 +199,14 @@ export function OrdersDrawer({
                       <div className="receipt-divider my-3" />
 
                       <ul className="space-y-1.5 text-sm">
-                        {order.items_snapshot.map((line, i) => (
+                        {order.items_snapshot.map((line, i) => {
+                          const dishSlug = itemSlugById?.get(line.menu_item_id) ?? "";
+                          const displayName = localizeDishName(
+                            dishSlug,
+                            line.name,
+                            language
+                          );
+                          return (
                           <li
                             key={`${order.id}-${i}`}
                             className="flex items-start justify-between gap-2"
@@ -200,11 +216,20 @@ export function OrdersDrawer({
                                 {line.quantity}×{" "}
                               </span>
                               <span className="font-medium text-espresso">
-                                {line.name}
+                                {displayName}
                               </span>
                               {line.addons.length > 0 && (
                                 <p className="text-xs text-roast">
-                                  + {line.addons.map((a) => a.name).join(", ")}
+                                  +{" "}
+                                  {line.addons
+                                    .map((a) =>
+                                      localizeAddonName(
+                                        addonSlugById?.get(a.id) ?? "",
+                                        a.name,
+                                        language
+                                      )
+                                    )
+                                    .join(", ")}
                                 </p>
                               )}
                               {line.special_instructions && (
@@ -218,7 +243,8 @@ export function OrdersDrawer({
                               {line.line_total}
                             </span>
                           </li>
-                        ))}
+                          );
+                        })}
                       </ul>
                     </div>
                   );
@@ -231,7 +257,7 @@ export function OrdersDrawer({
               {orders.length > 0 && (
                 <div className="space-y-1 rounded-2xl bg-paper-deep/65 p-3.5 text-xs">
                   <div className="flex justify-between text-roast">
-                    <span>Items subtotal</span>
+                    <span>{ui.itemsSubtotal}</span>
                     <span className="font-mono tabular-nums">
                       {currencySymbol}
                       {billPreview.subtotal}
@@ -239,7 +265,7 @@ export function OrdersDrawer({
                   </div>
                   {billPreview.gstRate > 0 && (
                     <div className="flex justify-between text-roast">
-                      <span>GST ({billPreview.gstRate}%)</span>
+                      <span>{ui.gstLabel(billPreview.gstRate)}</span>
                       <span className="font-mono tabular-nums">
                         {currencySymbol}
                         {billPreview.gstAmount}
@@ -248,7 +274,7 @@ export function OrdersDrawer({
                   )}
                   <div className="receipt-divider my-1.5" />
                   <div className="flex items-center justify-between text-sm font-semibold text-espresso">
-                    <span>Total Bill</span>
+                    <span>{ui.totalBill}</span>
                     <AnimatedPrice
                       value={billPreview.grandTotal}
                       currencySymbol={currencySymbol}
@@ -267,7 +293,7 @@ export function OrdersDrawer({
                   }}
                   className="flex min-h-12 flex-1 items-center justify-center rounded-full border border-espresso/20 bg-paper px-4 text-xs font-semibold text-espresso hover:bg-paper-deep"
                 >
-                  + Order More
+                  {ui.orderMore}
                 </button>
                 {orders.length > 0 && (
                   <button
@@ -278,10 +304,10 @@ export function OrdersDrawer({
                   >
                     <Receipt className="h-3.5 w-3.5" strokeWidth={1.8} />
                     {tableStatus === "bill_pending"
-                      ? "Bill Requested ✓"
+                      ? ui.billRequested
                       : requesting
-                        ? "Sending..."
-                        : "Request Bill"}
+                        ? ui.sending
+                        : ui.requestBill}
                   </button>
                 )}
               </div>

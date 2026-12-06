@@ -3,21 +3,25 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChefHat, Flame, Sparkles, X } from "lucide-react";
 import { EASE_CRAFT, REDUCED_TRANSITION, SPRING_BOUNCY } from "@/lib/motion";
+import { CUSTOMER_UI_COPY, type CafeLanguage } from "@/lib/i18n";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 
 interface OrderCelebrationStampProps {
   orderNumber: number | null;
+  language?: CafeLanguage;
   onTrackClick: () => void;
   onClose?: () => void;
 }
 
 export function OrderCelebrationStamp({
   orderNumber,
+  language = "en",
   onTrackClick,
   onClose,
 }: OrderCelebrationStampProps) {
   const prefersReduced = useReducedMotion();
   useBodyScrollLock(Boolean(orderNumber));
+  const ui = CUSTOMER_UI_COPY[language];
 
   return (
     <AnimatePresence>
@@ -86,14 +90,14 @@ export function OrderCelebrationStamp({
 
             <span className="inline-flex items-center gap-1 rounded-full bg-saffron/20 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-espresso">
               <Sparkles className="h-3 w-3 text-terracotta" strokeWidth={2} />
-              Order #{orderNumber} Confirmed
+              {ui.orderConfirmedBadge(orderNumber)}
             </span>
 
             <h2 className="mt-3 font-display text-2xl font-semibold text-espresso">
-              Your order is preparing!
+              {ui.orderPreparingTitle}
             </h2>
             <p className="mt-1.5 text-sm text-roast">
-              Sent straight to the kitchen. Sit back and relax — we&apos;re firing it up fresh.
+              {ui.orderPreparingBody}
             </p>
 
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
@@ -105,14 +109,14 @@ export function OrderCelebrationStamp({
                 }}
                 className="min-h-11 flex-1 rounded-full border border-espresso/20 bg-paper px-4 text-xs font-semibold text-espresso transition-colors hover:bg-paper-deep"
               >
-                Track Live Status
+                {ui.trackLiveStatus}
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 className="min-h-11 flex-1 rounded-full bg-terracotta px-4 text-xs font-semibold text-card shadow-xs transition-colors hover:bg-terracotta-press"
               >
-                Back to Menu
+                {ui.backToMenu}
               </button>
             </div>
           </motion.div>

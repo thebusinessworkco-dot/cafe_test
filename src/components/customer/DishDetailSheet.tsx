@@ -10,6 +10,12 @@ import {
   getDishStyleChoice,
   splitDishAddons,
 } from "@/lib/dish-variants";
+import { CUSTOMER_UI_COPY, type CafeLanguage } from "@/lib/i18n";
+import {
+  localizeAddonName,
+  localizeDishDescription,
+  localizeDishName,
+} from "@/lib/menu-i18n-hi";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { hapticError, hapticSuccess, hapticTap, hapticToggle } from "@/lib/haptics";
 import {
@@ -25,6 +31,7 @@ interface DishDetailSheetProps {
   item: MenuItem | null;
   currencySymbol: string;
   vegOnly?: boolean;
+  language?: CafeLanguage;
   onClose: () => void;
   onAddToCart: (params: {
     item: MenuItem;
@@ -39,6 +46,7 @@ export function DishDetailSheet({
   item,
   currencySymbol,
   vegOnly = false,
+  language = "en",
   onClose,
   onAddToCart,
 }: DishDetailSheetProps) {
@@ -93,6 +101,7 @@ export function DishDetailSheet({
               item={item}
               currencySymbol={currencySymbol}
               vegOnly={vegOnly}
+              language={language}
               onClose={onClose}
               onAddToCart={onAddToCart}
             />
@@ -107,19 +116,22 @@ function DishDetailBody({
   item,
   currencySymbol,
   vegOnly,
+  language,
   onClose,
   onAddToCart,
 }: {
   item: MenuItem;
   currencySymbol: string;
   vegOnly: boolean;
+  language: CafeLanguage;
   onClose: () => void;
   onAddToCart: DishDetailSheetProps["onAddToCart"];
 }) {
   const prefersReduced = useReducedMotion();
+  const ui = CUSTOMER_UI_COPY[language];
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [selectedStyle, setSelectedStyle] = useState<string>(() => {
-    const choice = getDishStyleChoice(item);
+    const choice = getDishStyleChoice(item, language);
     return choice ? choice.options[0] : "";
   });
   const [quantity, setQuantity] = useState(1);
@@ -133,7 +145,10 @@ function DishDetailBody({
     () => splitDishAddons(item),
     [item]
   );
-  const styleChoice = useMemo(() => getDishStyleChoice(item), [item]);
+  const styleChoice = useMemo(
+    () => getDishStyleChoice(item, language),
+    [item, language]
+  );
 
   const selectedAddons: MenuAddon[] = useMemo(() => {
     const addons = item.addons ?? [];
@@ -197,7 +212,7 @@ function DishDetailBody({
       }, prefersReduced ? 90 : 200);
     } else {
       hapticError();
-      setErrorMsg("Could not add item. Please try again.");
+      setErrorMsg(ui.couldNotAddItem);
     }
   };
 
@@ -207,7 +222,7 @@ function DishDetailBody({
       <div className="flex shrink-0 items-center justify-between border-b border-espresso/10 px-5 pt-4 pb-3">
         <div className="inline-flex items-center gap-2 rounded-full border border-espresso/15 bg-paper-deep px-3 py-1 font-mono text-[11px] text-roast">
           <Clock className="h-3 w-3 text-terracotta" strokeWidth={1.75} />
-          ~{item.prep_time_mins} min
+          {ui.minutesApprox(item.prep_time_mins)}
         </div>
         <button
           type="button"
@@ -235,7 +250,7 @@ function DishDetailBody({
         <div className="mt-4">
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-display text-2xl font-semibold leading-tight text-espresso">
-              {item.name}
+              {localizeDishName(item.slug, item.name, language)}
             </h2>
             <AnimatedPrice
               value={unitPrice}
@@ -244,8 +259,13 @@ function DishDetailBody({
             />
           </div>
           <DishTasteSummary
-            description={item.description}
+            description={localizeDishDescription(
+              item.slug,
+              item.description,
+              language
+            )}
             tastingNote={item.tasting_note}
+            language={language}
           />
         </div>
 
@@ -264,7 +284,7 @@ function DishDetailBody({
           {sizeUpgrades.length > 0 && (
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-crumb">
-                Choose Size
+                {ui.chooseSize}
               </p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button
@@ -281,7 +301,7 @@ function DishDetailBody({
                       : "border-espresso/15 bg-paper text-roast"
                   }`}
                 >
-                  <span className="text-sm font-semibold">8&quot; Regular</span>
+                  <span className="text-sm font-semibold">{ui.sizeRegular}</span>
                   <span className="font-mono text-xs text-crumb">
                     {currencySymbol}
                     {item.base_price}
@@ -305,7 +325,7 @@ function DishDetailBody({
                           : "border-espresso/15 bg-paper text-roast"
                       }`}
                     >
-                      <span className="text-sm font-semibold">11&quot; Large</span>
+                      <span className="text-sm font-semibold">{ui.sizeLarge}</span>
                       <span className="font-mono text-xs text-terracotta">
                         {currencySymbol}
                         {item.base_price + size.price}
@@ -322,8 +342,8 @@ function DishDetailBody({
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-crumb">
                 {proteinUpgrades.some((p) => p.slug.includes("seafood"))
-                  ? "Choose Veg / Non-Veg / Seafood"
-                  : "Choose Veg / Non-Veg"}
+                  ? ui.chooseVegNonVegSeafood
+                  : ui.chooseVegNonVeg}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
@@ -340,7 +360,7 @@ function DishDetailBody({
                       : "border-espresso/15 bg-paper text-roast"
                   }`}
                 >
-                  <span className="text-xs font-semibold">Veg</span>
+                  <span className="text-xs font-semibold">{ui.vegOption}</span>
                   <span className="font-mono text-[11px] text-crumb">
                     {currencySymbol}
                     {item.base_price}
@@ -349,8 +369,8 @@ function DishDetailBody({
                 {proteinUpgrades.map((prot) => {
                   const active = selectedAddonIds.includes(prot.id);
                   const shortName = prot.slug.includes("seafood")
-                    ? "Seafood / Prawns"
-                    : "Chicken";
+                    ? ui.seafoodOption
+                    : ui.chickenOption;
                   return (
                     <button
                       key={prot.id}
@@ -386,15 +406,15 @@ function DishDetailBody({
                 {styleChoice.label}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {styleChoice.options.map((opt) => {
-                  const active = selectedStyle === opt;
+                {styleChoice.localizedOptions.map((opt) => {
+                  const active = selectedStyle === opt.value;
                   return (
                     <button
-                      key={opt}
+                      key={opt.value}
                       type="button"
                       onClick={() => {
                         hapticTap();
-                        setSelectedStyle(opt);
+                        setSelectedStyle(opt.value);
                       }}
                       className={`min-h-10 rounded-full border px-4 text-xs font-semibold transition-colors ${
                         active
@@ -402,7 +422,7 @@ function DishDetailBody({
                           : "border-espresso/20 bg-paper text-espresso hover:bg-paper-deep"
                       }`}
                     >
-                      {opt}
+                      {opt.label}
                     </button>
                   );
                 })}
@@ -413,7 +433,7 @@ function DishDetailBody({
           {extraAddons.length > 0 && (
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-crumb">
-                Extra Toppings &amp; Add-ons
+                {ui.extraToppingsHeading}
               </p>
               <div className="mt-2.5 grid grid-cols-1 gap-2">
                 {extraAddons.map((addon) => {
@@ -443,7 +463,7 @@ function DishDetailBody({
                             <Check className="h-3.5 w-3.5" strokeWidth={2.2} />
                           )}
                         </span>
-                        {addon.name}
+                        {localizeAddonName(addon.slug, addon.name, language)}
                       </span>
                       <span className="font-mono text-xs font-semibold tabular-nums text-espresso">
                         +{currencySymbol}
@@ -462,7 +482,7 @@ function DishDetailBody({
               htmlFor="dish-special-note"
               className="block font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-crumb"
             >
-              Special note (optional)
+              {ui.specialNoteLabel}
             </label>
             <input
               id="dish-special-note"
@@ -470,7 +490,7 @@ function DishDetailBody({
               maxLength={240}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., less spicy, extra cheese, less sugar..."
+              placeholder={ui.specialNotePlaceholder}
               className="mt-1.5 w-full rounded-xl border border-dashed border-espresso/25 bg-paper px-3.5 py-2.5 text-sm text-espresso placeholder:text-crumb focus:border-terracotta focus:outline-none"
             />
           </div>
@@ -537,13 +557,13 @@ function DishDetailBody({
             {justAdded ? (
               <>
                 <Check className="h-4 w-4" strokeWidth={2.2} />
-                Added!
+                {ui.added}
               </>
             ) : submitting ? (
-              "Adding..."
+              ui.adding
             ) : (
               <>
-                <span>Add to Order ·</span>
+                <span>{ui.addToOrder}</span>
                 <AnimatedPrice
                   value={totalUnitPrice}
                   currencySymbol={currencySymbol}
